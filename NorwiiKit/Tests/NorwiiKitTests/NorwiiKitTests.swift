@@ -151,3 +151,37 @@ import Testing
     #expect(tracker.reset() == [.release, .mode(.laser)])
   }
 }
+
+@Suite struct ButtonTrackerTests {
+  @Test func keyReleaseMatchesPressEvenWithoutModifiers() {
+    var tracker = ButtonTracker()
+    let down = tracker.keys([KeyEvent(usage: 0x3E, isDown: true, modifiers: 0x02)])
+    #expect(down.map(\.0) == [.key(usage: 0x3E, modifiers: 0x02)])
+    #expect(down.map(\.1) == [true])
+    let up = tracker.keys([KeyEvent(usage: 0x3E, isDown: false, modifiers: 0)])
+    #expect(up.map(\.0) == [.key(usage: 0x3E, modifiers: 0x02)])
+    #expect(up.map(\.1) == [false])
+  }
+
+  @Test func consumerTransitions() {
+    var tracker = ButtonTracker()
+    let down = tracker.consumer(ConsumerReport([0x02, 0x20, 0x00, 0x00])!)
+    #expect(down.map(\.0) == [.consumer(usage: 0xE9)])
+    #expect(down.map(\.1) == [true])
+    let up = tracker.consumer(ConsumerReport([0x02, 0x00, 0x00, 0x00])!)
+    #expect(up.map(\.1) == [false])
+  }
+
+  @Test func extraMouseButtonsIgnorePointerButton() {
+    var tracker = ButtonTracker()
+    #expect(tracker.mouse(MouseReport(buttons: 0x01, dx: 0, dy: 0)).isEmpty)
+    let down = tracker.mouse(MouseReport(buttons: 0x09, dx: 0, dy: 0))
+    #expect(down.map(\.0) == [.mouse(button: 4)])
+    #expect(tracker.reset().map(\.0) == [.mouse(button: 4)])
+  }
+
+  @Test func displayNames() {
+    #expect(ClickerButton.key(usage: 0x3E, modifiers: 0x02).displayName == "⇧F5")
+    #expect(ClickerButton.consumer(usage: 0xEA).displayName == "Volume Down")
+  }
+}

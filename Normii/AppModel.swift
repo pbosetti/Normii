@@ -16,12 +16,23 @@ final class AppModel {
   /// Current pointer mode (double-tap the pointer button to switch).
   var pointerMode: PointerEffect { device.pointerMode }
 
+  /// Progress of recording a new button mapping.
+  enum Learning: Equatable {
+    case idle
+    case button
+    case shortcut(ClickerButton)
+  }
+  private(set) var learning = Learning.idle
+
   @ObservationIgnored private var overlay: OverlayController!
   @ObservationIgnored private let capture = ScreenCapture()
   @ObservationIgnored private let shortcutFilter = ShortcutFilter()
   @ObservationIgnored private var shownEffect: PointerEffect?
   @ObservationIgnored private var position = CGPoint.zero
   @ObservationIgnored private var timer: Timer?
+  /// Remapped buttons currently held, with the shortcut that was pressed for them.
+  @ObservationIgnored private var heldShortcuts: [ClickerButton: KeyCombo] = [:]
+  @ObservationIgnored private var keyMonitor: Any?
 
   var menuBarImage: NSImage {
     MenuBarIcon.image(
@@ -31,8 +42,10 @@ final class AppModel {
 
   init() {
     overlay = OverlayController(settings: settings)
-    device.onShortcut = { [unowned self] in shortcutFilter.clickerSent($0) }
-    device.onConsumerKey = { KeyInjector.post($0, isDown: $1) }
+    device.onShortcut = { [unowned self] in
+      shortcutFilter.clickerSent($0 == .laser ? .commandL : .commandA)
+    }
+    device.onButton = { [unowned self] in handle($0, isDown: $1) }
     device.onPointer = { [unowned self] in handle($0) }
     capture.onFrame = { [unowned self] in overlay.setLensContents($0, displayID: $1) }
 
@@ -46,6 +59,7 @@ final class AppModel {
     }
     RunLoop.main.add(timer, forMode: .common)
     self.timer = timer
+    syncRemappedKeys()
     poll()
   }
 
@@ -67,6 +81,69 @@ final class AppModel {
     show(effect)
     DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in
       self?.hide()
+    }
+  }
+
+  // MARK: - Button mappings
+
+  /// Waits for a clicker button, then for the shortcut to type in its place.
+  func startLearning() {
+    cancelLearning()
+    learning = .button
+  }
+
+  func cancelLearning() {
+    if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
+    keyMonitor = nil
+    learning = .idle
+  }
+
+  func removeMapping(_ mapping: ButtonMapping) {
+    settings.buttonMappings.removeAll { $0.id == mapping.id }
+    syncRemappedKeys()
+  }
+
+  private func learned(_ button: ClickerButton) {
+    learning = .shortcut(button)
+    let learnedAt = ProcessInfo.processInfo.systemUptime
+    keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [unowned self] event in
+      guard let combo = KeyCombo(event: event) else { return event }
+      // The clicker's own keystroke, if the filter let it through, is not the answer.
+      if combo.stroke == KeyStroke(button), ProcessInfo.processInfo.systemUptime - learnedAt < 0.5 {
+        return nil
+      }
+      settings.buttonMappings.removeAll { $0.button == button }
+      settings.buttonMappings.append(ButtonMapping(button: button, shortcut: combo))
+      syncRemappedKeys()
+      cancelLearning()
+      return nil
+    }
+  }
+
+  private func syncRemappedKeys() {
+    shortcutFilter.remapped = Set(settings.buttonMappings.compactMap { KeyStroke($0.button) })
+  }
+
+  private func handle(_ button: ClickerButton, isDown: Bool) {
+    let mapping = settings.buttonMappings.first { $0.button == button }
+    // Keep the clicker's own keystroke from reaching apps.
+    if isDown, mapping != nil || learning == .button, let stroke = KeyStroke(button) {
+      shortcutFilter.clickerSent(stroke)
+    }
+    if learning != .idle {
+      if learning == .button, isDown { learned(button) }
+      return
+    }
+    if isDown, let mapping {
+      heldShortcuts[button] = mapping.shortcut
+      mapping.shortcut.post(isDown: true)
+    } else if !isDown, let shortcut = heldShortcuts.removeValue(forKey: button) {
+      shortcut.post(isDown: false)
+    } else if mapping == nil, device.mouseMode == .seized, case .consumer(let usage) = button,
+      let key = ConsumerKey(usage: usage)
+    {
+      // Media keys arrive on the mouse interface, which Normii seizes: pass them on.
+      KeyInjector.post(key, isDown: isDown)
     }
   }
 

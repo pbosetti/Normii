@@ -29,6 +29,9 @@ final class Settings {
   var magnifierDiameter: Double { didSet { save(magnifierDiameter, "magnifierDiameter") } }
   var sensitivity: Double { didSet { save(sensitivity, "sensitivity") } }
   var showBatteryPercent: Bool { didSet { save(showBatteryPercent, "showBatteryPercent") } }
+  var buttonMappings: [ButtonMapping] {
+    didSet { save((try? JSONEncoder().encode(buttonMappings)) ?? Data(), "buttonMappings") }
+  }
 
   @ObservationIgnored private let defaults = UserDefaults.standard
 
@@ -47,6 +50,10 @@ final class Settings {
     magnifierDiameter = defaults.double(forKey: "magnifierDiameter")
     sensitivity = defaults.double(forKey: "sensitivity")
     showBatteryPercent = defaults.bool(forKey: "showBatteryPercent")
+    buttonMappings =
+      defaults.data(forKey: "buttonMappings").flatMap {
+        try? JSONDecoder().decode([ButtonMapping].self, from: $0)
+      } ?? []
   }
 
   private func save(_ value: Any, _ key: String) {

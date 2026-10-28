@@ -70,6 +70,10 @@ struct StatusPanel: View {
 
       Divider()
 
+      buttonMappings
+
+      Divider()
+
       Toggle("Show battery percentage", isOn: $settings.showBatteryPercent)
       Toggle(
         "Launch at login",
@@ -82,6 +86,48 @@ struct StatusPanel: View {
     }
     .padding(14)
     .frame(width: 320)
+    .onDisappear { model.cancelLearning() }
+  }
+
+  @ViewBuilder private var buttonMappings: some View {
+    Text("Button shortcuts").font(.subheadline.bold())
+    ForEach(model.settings.buttonMappings) { mapping in
+      HStack {
+        Text(mapping.button.displayName).lineLimit(1).truncationMode(.middle)
+        Image(systemName: "arrow.right").foregroundStyle(.secondary)
+        Text(mapping.shortcut.displayName).monospaced()
+        Spacer()
+        Button {
+          model.removeMapping(mapping)
+        } label: {
+          Image(systemName: "minus.circle.fill").foregroundStyle(.secondary)
+        }
+        .buttonStyle(.borderless)
+        .help("Remove")
+      }
+    }
+    HStack {
+      switch model.learning {
+      case .idle:
+        Text(
+          model.settings.buttonMappings.isEmpty
+            ? "Make a clicker button (e.g. a side one) type a shortcut." : ""
+        )
+        .font(.caption).foregroundStyle(.secondary)
+        Spacer()
+        Button("Add…") { model.startLearning() }.controlSize(.small)
+      case .button:
+        ProgressView().controlSize(.small)
+        Text("Press a button on the clicker…").font(.callout)
+        Spacer()
+        Button("Cancel") { model.cancelLearning() }.controlSize(.small)
+      case .shortcut(let button):
+        Image(systemName: "keyboard")
+        Text("Type the shortcut for \(button.displayName)…").font(.callout).lineLimit(2)
+        Spacer()
+        Button("Cancel") { model.cancelLearning() }.controlSize(.small)
+      }
+    }
   }
 
   private var clickerText: String {

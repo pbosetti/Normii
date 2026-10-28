@@ -10,6 +10,16 @@ USB `3243:0122`). It replaces the official *Norwii Presenter* app and does only 
 
 Quit *Norwii Presenter* before running Normii, because both apps use the dongle.
 
+## Button shortcuts
+
+Any clicker button except the pointer can type a custom shortcut. This is meant for the two side buttons:
+
+1. In the menubar panel, under **Button shortcuts**, click **Add…**.
+2. Press the button on the clicker.
+3. Type the shortcut it should send, for example `⌘⇧F5` or `B`.
+
+While the button is held, Normii holds the shortcut, and the button's own keystroke is filtered out. Mappings are stored in the app's preferences. Remove one with its **−** button.
+
 ## Build
 
 ```sh

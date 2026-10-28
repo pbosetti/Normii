@@ -34,8 +34,9 @@ public final class DeviceMonitor {
   /// The firmware's ⌘A/⌘L pointer shortcuts, as they arrive on the keyboard
   /// interface (which macOS does not let us seize).
   @ObservationIgnored public var onShortcut: ((PointerShortcut) -> Void)?
-  /// Consumer keys to post to macOS (only while the mouse is seized).
-  @ObservationIgnored public var onConsumerKey: ((ConsumerKey, Bool) -> Void)?
+  /// Presses (true) and releases (false) of every clicker button other than the
+  /// pointer: keys, consumer keys, extra mouse buttons and unknown vendor frames.
+  @ObservationIgnored public var onButton: ((ClickerButton, Bool) -> Void)?
   @ObservationIgnored public var onPointer: ((PointerUpdate) -> Void)?
 
   @ObservationIgnored public var inactivityTimeout: TimeInterval = 10
@@ -44,7 +45,7 @@ public final class DeviceMonitor {
   @ObservationIgnored private let link = HIDLink()
   @ObservationIgnored private var keyboardFilter = KeyboardFilter()
   @ObservationIgnored private var tracker = PointerTracker()
-  @ObservationIgnored private var consumerPressed: Set<ConsumerKey> = []
+  @ObservationIgnored private var buttons = ButtonTracker()
   @ObservationIgnored private var lastActivity = -TimeInterval.infinity
   @ObservationIgnored private var lastBatteryQuery = -TimeInterval.infinity
   @ObservationIgnored private var timer: Timer?
@@ -103,6 +104,7 @@ public final class DeviceMonitor {
       donglePresent = false
       clicker = .unknown
       emit(tracker.reset())
+      emit(buttons.reset())
     }
   }
 
@@ -127,38 +129,38 @@ public final class DeviceMonitor {
         clicker = .disconnected
         lastActivity = -.infinity
         emit(tracker.reset())
+        emit(buttons.reset())
       case .link:
         markActive(now)
       case .battery(let level):
         battery = min(max(level, 0), 100)
         markActive(now)
-      case .other, nil:
+      case .other(let frame):
+        markActive(now)
+        emit(buttons.vendor(frame))
+      case nil:
         break
       }
     case .mouse:
       markActive(now)
       if let mouse = MouseReport(bytes) {
         emit(tracker.mouse(mouse, at: now))
-      } else if let consumer = ConsumerReport(bytes), mouseMode == .seized {
-        forward(consumer)
+        emit(buttons.mouse(mouse))
+      } else if let consumer = ConsumerReport(bytes) {
+        emit(buttons.consumer(consumer))
       }
     case .keyboard:
       markActive(now)
       guard let keyboard = KeyboardReport(bytes) else { return }
-      for shortcut in keyboardFilter.process(keyboard).shortcuts {
+      let (events, shortcuts) = keyboardFilter.process(keyboard)
+      for shortcut in shortcuts {
         onShortcut?(shortcut)
         emit(tracker.shortcut(shortcut, at: now))
       }
+      emit(buttons.keys(events))
     case .other:
       break
     }
-  }
-
-  private func forward(_ report: ConsumerReport) {
-    let current = Set(report.usages.compactMap(ConsumerKey.init(usage:)))
-    for key in consumerPressed.subtracting(current) { onConsumerKey?(key, false) }
-    for key in current.subtracting(consumerPressed) { onConsumerKey?(key, true) }
-    consumerPressed = current
   }
 
   private func markActive(_ now: TimeInterval) {
@@ -182,5 +184,9 @@ public final class DeviceMonitor {
   private func emit(_ updates: [PointerUpdate]) {
     if tracker.mode != pointerMode { pointerMode = tracker.mode }
     updates.forEach { onPointer?($0) }
+  }
+
+  private func emit(_ transitions: [(ClickerButton, Bool)]) {
+    transitions.forEach { onButton?($0, $1) }
   }
 }
