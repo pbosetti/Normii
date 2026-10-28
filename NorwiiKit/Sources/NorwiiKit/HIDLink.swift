@@ -40,6 +40,27 @@ public final class HIDInterface {
     buffer = ReportBuffer(size: size)
   }
 
+  /// Registry IDs of this interface's service and everything below it (e.g. the
+  /// HID event service whose ID macOS stamps on the events it generates).
+  public var serviceRegistryIDs: Set<UInt64> {
+    var ids: Set<UInt64> = []
+    let service = IOHIDDeviceGetService(device)
+    var id: UInt64 = 0
+    if IORegistryEntryGetRegistryEntryID(service, &id) == KERN_SUCCESS { ids.insert(id) }
+    var iterator: io_iterator_t = 0
+    guard
+      IORegistryEntryCreateIterator(
+        service, kIOServicePlane, IOOptionBits(kIORegistryIterateRecursively), &iterator)
+        == KERN_SUCCESS
+    else { return ids }
+    defer { IOObjectRelease(iterator) }
+    while case let child = IOIteratorNext(iterator), child != 0 {
+      if IORegistryEntryGetRegistryEntryID(child, &id) == KERN_SUCCESS { ids.insert(id) }
+      IOObjectRelease(child)
+    }
+    return ids
+  }
+
   /// Opens the interface; `seize` grabs it exclusively so macOS stops seeing its events.
   @discardableResult
   public func open(seize: Bool = false) -> IOReturn {

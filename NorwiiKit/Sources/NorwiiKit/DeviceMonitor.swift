@@ -26,15 +26,14 @@ public final class DeviceMonitor {
   public private(set) var battery: Int?
   public private(set) var keyboardMode: InterfaceMode = .closed
   public private(set) var mouseMode: InterfaceMode = .closed
+  /// Current pointer mode, switched by double-tapping the pointer button.
+  public private(set) var pointerMode = PointerEffect.laser
+  /// Registry IDs of the clicker's keyboard services, to recognise its key events.
+  public private(set) var keyboardServiceIDs: Set<UInt64> = []
 
-  /// Take the keyboard interface exclusively and forward its keys through `onKey`.
-  /// Enable only when posting events is permitted, or navigation keys get lost.
-  public var seizeKeyboard = false {
-    didSet { if oldValue != seizeKeyboard { openKeyboard() } }
-  }
-
-  /// Keys to post to macOS (only while the keyboard is seized).
-  @ObservationIgnored public var onKey: ((KeyEvent) -> Void)?
+  /// The firmware's ⌘A/⌘L pointer shortcuts, as they arrive on the keyboard
+  /// interface (which macOS does not let us seize).
+  @ObservationIgnored public var onShortcut: ((PointerShortcut) -> Void)?
   /// Consumer keys to post to macOS (only while the mouse is seized).
   @ObservationIgnored public var onConsumerKey: ((ConsumerKey, Bool) -> Void)?
   @ObservationIgnored public var onPointer: ((PointerUpdate) -> Void)?
@@ -84,7 +83,9 @@ public final class DeviceMonitor {
     case .mouse:
       mouseMode = open(iface, seize: true)
     case .keyboard:
-      openKeyboard()
+      keyboardFilter = KeyboardFilter()
+      keyboardMode = open(iface, seize: false)
+      keyboardServiceIDs = iface.serviceRegistryIDs
     case .other:
       break
     }
@@ -93,7 +94,9 @@ public final class DeviceMonitor {
   private func detach(_ iface: HIDInterface) {
     switch iface.kind {
     case .mouse: mouseMode = .closed
-    case .keyboard: keyboardMode = .closed
+    case .keyboard:
+      keyboardMode = .closed
+      keyboardServiceIDs = []
     default: break
     }
     if link.interfaces.isEmpty {
@@ -106,15 +109,6 @@ public final class DeviceMonitor {
   private func open(_ iface: HIDInterface, seize: Bool) -> InterfaceMode {
     if seize, iface.open(seize: true) == kIOReturnSuccess { return .seized }
     return iface.open(seize: false) == kIOReturnSuccess ? .shared : .denied
-  }
-
-  private func openKeyboard() {
-    guard let keyboard = link.interface(.keyboard) else {
-      keyboardMode = .closed
-      return
-    }
-    keyboardFilter = KeyboardFilter()
-    keyboardMode = open(keyboard, seize: seizeKeyboard)
   }
 
   private func queryBattery() {
@@ -151,9 +145,10 @@ public final class DeviceMonitor {
     case .keyboard:
       markActive(now)
       guard let keyboard = KeyboardReport(bytes) else { return }
-      let (events, shortcuts) = keyboardFilter.process(keyboard)
-      for shortcut in shortcuts { emit(tracker.shortcut(shortcut, at: now)) }
-      if keyboardMode == .seized { events.forEach { onKey?($0) } }
+      for shortcut in keyboardFilter.process(keyboard).shortcuts {
+        onShortcut?(shortcut)
+        emit(tracker.shortcut(shortcut, at: now))
+      }
     case .other:
       break
     }
@@ -185,6 +180,7 @@ public final class DeviceMonitor {
   }
 
   private func emit(_ updates: [PointerUpdate]) {
+    if tracker.mode != pointerMode { pointerMode = tracker.mode }
     updates.forEach { onPointer?($0) }
   }
 }

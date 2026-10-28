@@ -60,47 +60,72 @@ import Testing
 @Suite struct PointerTrackerTests {
   let still = MouseReport(buttons: 0, dx: 0, dy: 0)
   let moving = MouseReport(buttons: 0, dx: 2, dy: -1)
+  let pressedMoving = MouseReport(buttons: 1, dx: 2, dy: -1)
 
-  @Test func holdShowsLaserUntilRelease() {
+  @Test func holdInNormalModePressesUntilRelease() {
     var tracker = PointerTracker()
     var updates = tracker.shortcut(.release, at: 13.607)
     updates += tracker.shortcut(.laser, at: 13.631)
     updates += tracker.mouse(still, at: 13.638)
     updates += tracker.mouse(moving, at: 13.646)
-    #expect(updates == [.begin(.laser), .move(dx: 2, dy: -1)])
+    #expect(updates == [.press, .move(dx: 2, dy: -1)])
 
-    // Release: stream stops, ⌘A ends the laser, a stray report is ignored.
-    #expect(tracker.shortcut(.release, at: 16.790) == [.end])
+    // Release: ⌘A ends the press, a stray report is ignored.
+    #expect(tracker.shortcut(.release, at: 16.790) == [.release])
     #expect(tracker.mouse(still, at: 16.809) == [])
     #expect(tracker.tick(at: 17.0) == [])
-    #expect(tracker.active == nil)
+    #expect(tracker.mode == .laser)
   }
 
   @Test func holdEndsOnTimeoutWithoutReleaseShortcut() {
     var tracker = PointerTracker()
     _ = tracker.shortcut(.laser, at: 1.0)
-    #expect(tracker.mouse(still, at: 1.01) == [.begin(.laser)])
+    #expect(tracker.mouse(still, at: 1.01) == [.press])
     #expect(tracker.tick(at: 1.05) == [])
-    #expect(tracker.tick(at: 1.2) == [.end])
+    #expect(tracker.tick(at: 1.2) == [.release])
   }
 
-  @Test func unannouncedStreamIsMagnifierAfterConfirmation() {
+  @Test func doubleTapSwitchesToMagnifierAndHoldUsesButton() {
     var tracker = PointerTracker()
     var t = 20.568
     var updates: [PointerUpdate] = []
-    for _ in 0..<3 {
+    for _ in 0..<4 {
       updates += tracker.mouse(moving, at: t)
       t += 0.008
     }
-    #expect(updates.isEmpty)
-    updates = tracker.mouse(moving, at: t)
-    #expect(updates == [.begin(.magnifier), .move(dx: 8, dy: -4)])
+    #expect(updates == [.mode(.magnifier)])
+    #expect(tracker.mode == .magnifier)
+
+    // Free motion while not pressed is not reported.
+    #expect(tracker.mouse(moving, at: t) == [])
     t += 0.008
-    #expect(tracker.mouse(moving, at: t) == [.move(dx: 2, dy: -1)])
-    #expect(tracker.tick(at: t + 0.2) == [.end])
+
+    // A 40 ms tap pulse is ignored.
+    updates = []
+    for _ in 0..<5 {
+      updates += tracker.mouse(pressedMoving, at: t)
+      t += 0.008
+    }
+    updates += tracker.mouse(moving, at: t)
+    t += 0.008
+    #expect(updates.isEmpty)
+
+    // A real hold: press after the hold delay, moves, release.
+    updates = []
+    for _ in 0..<15 {
+      updates += tracker.mouse(pressedMoving, at: t)
+      t += 0.008
+    }
+    #expect(updates.first == .press)
+    #expect(updates.dropFirst().allSatisfy { $0 == .move(dx: 2, dy: -1) })
+    #expect(tracker.mouse(moving, at: t) == [.release])
+
+    // Second double-tap: the stream stops, back to laser.
+    #expect(tracker.tick(at: t + 0.2) == [.mode(.laser)])
+    #expect(tracker.mode == .laser)
   }
 
-  @Test func shortBlipIsNotAMagnifier() {
+  @Test func shortBlipIsNotAToggle() {
     var tracker = PointerTracker()
     _ = tracker.mouse(still, at: 5.0)
     _ = tracker.mouse(still, at: 5.008)
@@ -108,6 +133,21 @@ import Testing
     // A later stream must be counted from scratch.
     _ = tracker.mouse(still, at: 6.0)
     _ = tracker.mouse(still, at: 6.008)
-    #expect(tracker.active == nil)
+    #expect(tracker.mode == .laser)
+  }
+
+  @Test func resetWhileHeldInMagnifierModeReleasesAndReturnsToLaser() {
+    var tracker = PointerTracker()
+    var t = 1.0
+    for _ in 0..<4 {
+      _ = tracker.mouse(still, at: t)
+      t += 0.008
+    }
+    for _ in 0..<12 {
+      _ = tracker.mouse(pressedMoving, at: t)
+      t += 0.008
+    }
+    #expect(tracker.isPressed)
+    #expect(tracker.reset() == [.release, .mode(.laser)])
   }
 }

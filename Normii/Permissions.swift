@@ -1,4 +1,5 @@
 import AppKit
+import ApplicationServices
 import IOKit.hid
 import Observation
 
@@ -8,8 +9,8 @@ import Observation
 final class Permissions {
   /// Input Monitoring: needed to open the clicker's keyboard and mouse interfaces.
   private(set) var inputMonitoring = false
-  /// Accessibility (event posting): needed to re-post the clicker's keys.
-  private(set) var postEvents = false
+  /// Accessibility: needed to filter the clicker's ⌘A/⌘L and to post its media keys.
+  private(set) var accessibility = false
   /// Screen Recording: needed by the magnifier.
   private(set) var screenRecording = false
 
@@ -18,8 +19,8 @@ final class Permissions {
   func refresh() {
     let input = IOHIDCheckAccess(kIOHIDRequestTypeListenEvent) == kIOHIDAccessTypeGranted
     if input != inputMonitoring { inputMonitoring = input }
-    let post = CGPreflightPostEventAccess()
-    if post != postEvents { postEvents = post }
+    let trusted = AXIsProcessTrusted()
+    if trusted != accessibility { accessibility = trusted }
     let screen = CGPreflightScreenCaptureAccess()
     if screen != screenRecording { screenRecording = screen }
   }
@@ -28,8 +29,9 @@ final class Permissions {
     IOHIDRequestAccess(kIOHIDRequestTypeListenEvent)
   }
 
-  func requestPostEvents() {
-    CGRequestPostEventAccess()
+  func requestAccessibility() {
+    let prompt = "AXTrustedCheckOptionPrompt" as CFString
+    AXIsProcessTrustedWithOptions([prompt: true] as CFDictionary)
   }
 
   /// Asks at most once per launch; macOS only shows the prompt the first time anyway.

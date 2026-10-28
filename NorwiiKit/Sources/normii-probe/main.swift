@@ -1,7 +1,7 @@
 // normii-probe: dumps every input report of a Norwii dongle and sends vendor
 // queries, to reverse-engineer the protocol.
 //
-// Usage: normii-probe [--seize-mouse] [--keyboard] [--auto] [--effect HEX]
+// Usage: normii-probe [--seize-mouse] [--keyboard] [--seize-keyboard] [--auto] [--effect HEX]
 //                     [--duration SECONDS] [--script] [--out FILE]
 // --script prompts a fixed sequence of gestures (with and without the app
 // mouse effect) and marks each step in the log.
@@ -17,6 +17,7 @@ setvbuf(stdout, nil, _IOLBF, 0)
 struct Options {
   var seizeMouse = false
   var keyboard = false
+  var seizeKeyboard = false
   var auto = false
   var effect: UInt8?
   var duration: TimeInterval?
@@ -29,6 +30,9 @@ struct Options {
       switch arg {
       case "--seize-mouse": seizeMouse = true
       case "--keyboard": keyboard = true
+      case "--seize-keyboard":
+        keyboard = true
+        seizeKeyboard = true
       case "--auto": auto = true
       case "--effect": effect = it.next().flatMap { UInt8($0, radix: 16) }
       case "--duration": duration = it.next().flatMap { TimeInterval($0) }
@@ -138,7 +142,7 @@ final class Probe {
       case .mouse:
         result = iface.open(seize: options.seizeMouse)
       case .keyboard where options.keyboard:
-        result = iface.open()
+        result = iface.open(seize: options.seizeKeyboard)
       default:
         return
       }
@@ -231,8 +235,8 @@ func replay(_ path: String) -> Never {
         moves += 1
         continue
       }
-      print(String(format: "%9.3f  ", t) + "\(update)" + (update == .end ? "  (\(moves) moves)" : ""))
-      if update == .end { moves = 0 }
+      print(String(format: "%9.3f  ", t) + "\(update)" + (update == .release ? "  (\(moves) moves)" : ""))
+      if update == .release { moves = 0 }
     }
   }
   for line in text.split(separator: "\n") {

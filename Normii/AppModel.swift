@@ -13,8 +13,13 @@ final class AppModel {
   private(set) var originalAppRunning = false
   private(set) var launchAtLogin = SMAppService.mainApp.status == .enabled
 
+  /// Current pointer mode (double-tap the pointer button to switch).
+  var pointerMode: PointerEffect { device.pointerMode }
+
   @ObservationIgnored private var overlay: OverlayController!
   @ObservationIgnored private let capture = ScreenCapture()
+  @ObservationIgnored private let shortcutFilter = ShortcutFilter()
+  @ObservationIgnored private var shownEffect: PointerEffect?
   @ObservationIgnored private var position = CGPoint.zero
   @ObservationIgnored private var timer: Timer?
 
@@ -26,15 +31,14 @@ final class AppModel {
 
   init() {
     overlay = OverlayController(settings: settings)
-    device.onKey = { KeyInjector.post($0) }
+    device.onShortcut = { [unowned self] in shortcutFilter.clickerSent($0) }
     device.onConsumerKey = { KeyInjector.post($0, isDown: $1) }
     device.onPointer = { [unowned self] in handle($0) }
     capture.onFrame = { [unowned self] in overlay.setLensContents($0, displayID: $1) }
 
     permissions.refresh()
     if !permissions.inputMonitoring { permissions.requestInputMonitoring() }
-    if !permissions.postEvents { permissions.requestPostEvents() }
-    device.seizeKeyboard = permissions.postEvents
+    if !permissions.accessibility { permissions.requestAccessibility() }
     device.start()
 
     let timer = Timer(timeInterval: 2, repeats: true) { [unowned self] _ in
@@ -60,16 +64,16 @@ final class AppModel {
 
   /// Shows an effect at the cursor for a few seconds, to try settings without the clicker.
   func preview(_ effect: PointerEffect) {
-    handle(.begin(effect))
+    show(effect)
     DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in
-      self?.handle(.end)
+      self?.hide()
     }
   }
 
   private func poll() {
     permissions.refresh()
-    // Seize the keyboard only when its keys can be re-posted, or navigation would break.
-    device.seizeKeyboard = permissions.postEvents
+    shortcutFilter.clickerServiceIDs = device.keyboardServiceIDs
+    if permissions.accessibility, !shortcutFilter.isRunning { shortcutFilter.start() }
     let running = !NSRunningApplication.runningApplications(
       withBundleIdentifier: "com.norwii.presenter"
     ).isEmpty
@@ -80,16 +84,12 @@ final class AppModel {
 
   private func handle(_ update: PointerUpdate) {
     switch update {
-    case .begin(var effect):
-      if effect == .magnifier, !permissions.screenRecording {
-        permissions.requestScreenRecordingOnce()
-        effect = .laser
-      }
-      position = NSEvent.mouseLocation
-      overlay.show(effect, at: position)
-      if effect == .magnifier { startCapture() }
+    case .mode:
+      break
+    case .press:
+      show(device.pointerMode)
     case .move(let dx, let dy):
-      guard overlay.effect != nil else { return }
+      guard shownEffect != nil else { return }
       // Mild acceleration: slow motions stay precise, quick swings cross the screen.
       let speed = hypot(Double(dx), Double(dy))
       let gain = settings.sensitivity * (1 + speed / 12)
@@ -97,10 +97,32 @@ final class AppModel {
       position.y -= Double(dy) * gain
       position = clampToScreens(position)
       overlay.move(to: position)
-      if overlay.effect == .magnifier { startCapture() }
-    case .end:
-      overlay.hide()
-      capture.stop()
+      if shownEffect == .magnifier { startCapture() }
+    case .release:
+      hide()
+    }
+  }
+
+  private func show(_ requested: PointerEffect) {
+    var effect = requested
+    if effect == .magnifier, !permissions.screenRecording {
+      permissions.requestScreenRecordingOnce()
+      effect = .laser
+    }
+    shownEffect = effect
+    position = NSEvent.mouseLocation
+    overlay.show(effect, at: position)
+    if effect == .magnifier { startCapture() }
+  }
+
+  private func hide() {
+    guard shownEffect != nil else { return }
+    shownEffect = nil
+    overlay.hide()
+    capture.stop()
+    // Leave the cursor where the pointer was, so the next press continues from there.
+    if let primary = NSScreen.screens.first {
+      CGWarpMouseCursorPosition(CGPoint(x: position.x, y: primary.frame.maxY - position.y))
     }
   }
 

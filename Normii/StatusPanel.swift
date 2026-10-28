@@ -16,6 +16,11 @@ struct StatusPanel: View {
           title: "Dongle", ok: device.donglePresent,
           detail: device.donglePresent ? "Connected" : "Not found")
         StatusRow(title: "Presenter", ok: device.clicker == .connected, detail: clickerText)
+        HStack {
+          Text("Mode").frame(width: 70, alignment: .leading)
+          Image(systemName: model.pointerMode == .laser ? "light.max" : "plus.magnifyingglass")
+          Text(model.pointerMode == .laser ? "Laser" : "Magnifier").foregroundStyle(.secondary)
+        }
         if device.clicker == .connected, let battery = device.battery {
           HStack {
             Text("Battery").frame(width: 70, alignment: .leading)
@@ -31,7 +36,7 @@ struct StatusPanel: View {
 
       Divider()
 
-      Text("Laser (hold the pointer button)").font(.subheadline.bold())
+      Text("Laser").font(.subheadline.bold())
       HStack(spacing: 8) {
         ForEach(LaserColor.allCases) { color in
           Circle()
@@ -48,7 +53,7 @@ struct StatusPanel: View {
       }
       LabeledSlider(title: "Size", value: $settings.laserSize, range: 8...40, format: "%.0f pt")
 
-      Text("Magnifier (double-tap the pointer button)").font(.subheadline.bold())
+      Text("Magnifier").font(.subheadline.bold())
       LabeledSlider(title: "Zoom", value: $settings.magnifierZoom, range: 1.25...5, format: "%.2g×")
       LabeledSlider(
         title: "Diameter", value: $settings.magnifierDiameter, range: 150...600, format: "%.0f pt")
@@ -59,6 +64,9 @@ struct StatusPanel: View {
 
       LabeledSlider(
         title: "Speed", value: $settings.sensitivity, range: 0.3...3, format: "%.1f×")
+
+      Text("Hold the pointer button to show the current mode; double-tap it to switch mode.")
+        .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
 
       Divider()
 
@@ -94,7 +102,7 @@ struct StatusPanel: View {
           Permissions.openSettings(.inputMonitoring)
         }
       }
-      if !permissions.postEvents {
+      if !permissions.accessibility {
         Warning(text: "Accessibility is needed to filter the clicker's ⌘A/⌘L keys.") {
           Permissions.openSettings(.accessibility)
         }
