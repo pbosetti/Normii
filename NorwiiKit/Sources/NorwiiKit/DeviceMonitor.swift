@@ -38,6 +38,8 @@ public final class DeviceMonitor {
   /// pointer: keys, consumer keys, extra mouse buttons and unknown vendor frames.
   @ObservationIgnored public var onButton: ((ClickerButton, Bool) -> Void)?
   @ObservationIgnored public var onPointer: ((PointerUpdate) -> Void)?
+  /// Every motion report, after the pointer updates it caused.
+  @ObservationIgnored public var onMouseReport: ((MouseReport) -> Void)?
 
   @ObservationIgnored public var inactivityTimeout: TimeInterval = 10
   @ObservationIgnored public var batteryQueryInterval: TimeInterval = 60
@@ -146,6 +148,7 @@ public final class DeviceMonitor {
       if let mouse = MouseReport(bytes) {
         emit(tracker.mouse(mouse, at: now))
         emit(buttons.mouse(mouse))
+        onMouseReport?(mouse)
       } else if let consumer = ConsumerReport(bytes) {
         emit(buttons.consumer(consumer))
       }

@@ -60,3 +60,19 @@ the system cursor doesn't move, and draws the effect itself.
 To diagnose the dongle, run `swift run normii-probe` inside `NorwiiKit/`. It dumps every
 report; `--script` guides you through a capture and `--replay FILE` runs a capture
 through the classifier.
+
+## Motion logger
+
+`normii-log` prints the clicker's motion as CSV while the pointer button is held:
+
+```sh
+cd NorwiiKit && swift run normii-log --rate 50 > motion.csv
+```
+
+Each press starts with the header `t,dx,dy,x,y,wheel,pan`:
+
+- `t` is the time in seconds since the press.
+- `dx`/`dy` are the motion counts in the sample period.
+- `x`/`y` are the counts accumulated since the press.
+
+A release prints an empty line. With `-t`/`--tidy`, each sample is written as one `time,variable,value` row per variable instead. The clicker fuses its sensors on board, so only relative motion is available at 125 Hz, with no raw gyro or accelerometer data. Quit Normii first, because it holds the mouse interface exclusively.

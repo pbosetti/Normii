@@ -19,6 +19,26 @@
       "target": "normii-probe",
       "configuration": "release",
       "preLaunchTask": "swift: Build Release normii-probe (NorwiiKit)"
+    },
+    {
+      "type": "swift",
+      "request": "launch",
+      "args": [],
+      "cwd": "${workspaceFolder:Normii}/NorwiiKit",
+      "name": "Debug normii-log (NorwiiKit)",
+      "target": "normii-log",
+      "configuration": "debug",
+      "preLaunchTask": "swift: Build Debug normii-log (NorwiiKit)"
+    },
+    {
+      "type": "swift",
+      "request": "launch",
+      "args": [],
+      "cwd": "${workspaceFolder:Normii}/NorwiiKit",
+      "name": "Release normii-log (NorwiiKit)",
+      "target": "normii-log",
+      "configuration": "release",
+      "preLaunchTask": "swift: Build Release normii-log (NorwiiKit)"
     }
   ]
 }
