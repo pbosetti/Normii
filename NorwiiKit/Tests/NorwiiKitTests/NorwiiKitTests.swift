@@ -1,0 +1,113 @@
+import Testing
+
+@testable import NorwiiKit
+
+@Suite struct ProtocolTests {
+  @Test func mouseReportDecodesSigned12BitDeltas() {
+    let report = MouseReport([0x01, 0x00, 0xD5, 0x6F, 0x00, 0x00, 0x00])
+    #expect(report == MouseReport(buttons: 0, dx: -43, dy: 6))
+    let down = MouseReport([0x01, 0x01, 0xFD, 0xDF, 0xFF, 0x00, 0x00])
+    #expect(down == MouseReport(buttons: 1, dx: -3, dy: -3))
+  }
+
+  @Test func vendorEvents() {
+    #expect(VendorEvent([0x03, 0x41, 0x00, 0x02, 0, 0, 0, 0]) == .link(LinkCode.offline))
+    #expect(VendorEvent([0x03, 0x21, 0x06, 0x28, 0, 0, 0, 0]) == .battery(40))
+    #expect(VendorEvent([0x01, 0x00, 0x00, 0x00]) == nil)
+  }
+
+  @Test func keyboardReportWithoutReservedByte() {
+    let report = KeyboardReport([0x08, 0x0F, 0, 0, 0, 0, 0])
+    #expect(report == KeyboardReport(modifiers: 0x08, keys: [0x0F]))
+  }
+
+  @Test func consumerReportBits() {
+    // Bit 5 is volume up (0xE9).
+    let report = ConsumerReport([0x02, 0x20, 0x00, 0x00])
+    #expect(report?.usages == [0xE9])
+    #expect(ConsumerKey(usage: 0xE9) == .volumeUp)
+  }
+}
+
+@Suite struct KeyboardFilterTests {
+  @Test func swallowsPointerShortcutsAndForwardsOtherKeys() {
+    var filter = KeyboardFilter()
+    var result = filter.process(KeyboardReport(modifiers: 0x08, keys: [0x04]))
+    #expect(result.events.isEmpty)
+    #expect(result.shortcuts == [.release])
+    result = filter.process(KeyboardReport(modifiers: 0, keys: []))
+    #expect(result.events.isEmpty)
+
+    result = filter.process(KeyboardReport(modifiers: 0x08, keys: [0x0F]))
+    #expect(result.shortcuts == [.laser])
+    _ = filter.process(KeyboardReport(modifiers: 0, keys: []))
+
+    // Page Down passes through as down + up.
+    result = filter.process(KeyboardReport(modifiers: 0, keys: [0x4E]))
+    #expect(result.events == [KeyEvent(usage: 0x4E, isDown: true, modifiers: 0)])
+    result = filter.process(KeyboardReport(modifiers: 0, keys: []))
+    #expect(result.events == [KeyEvent(usage: 0x4E, isDown: false, modifiers: 0)])
+  }
+
+  @Test func plainLAndShiftedShortcutsPassThrough() {
+    var filter = KeyboardFilter()
+    #expect(filter.process(KeyboardReport(modifiers: 0, keys: [0x0F])).events.count == 1)
+    _ = filter.process(KeyboardReport(modifiers: 0, keys: []))
+    #expect(filter.process(KeyboardReport(modifiers: 0x0A, keys: [0x04])).events.count == 1)
+  }
+}
+
+@Suite struct PointerTrackerTests {
+  let still = MouseReport(buttons: 0, dx: 0, dy: 0)
+  let moving = MouseReport(buttons: 0, dx: 2, dy: -1)
+
+  @Test func holdShowsLaserUntilRelease() {
+    var tracker = PointerTracker()
+    var updates = tracker.shortcut(.release, at: 13.607)
+    updates += tracker.shortcut(.laser, at: 13.631)
+    updates += tracker.mouse(still, at: 13.638)
+    updates += tracker.mouse(moving, at: 13.646)
+    #expect(updates == [.begin(.laser), .move(dx: 2, dy: -1)])
+
+    // Release: stream stops, ⌘A ends the laser, a stray report is ignored.
+    #expect(tracker.shortcut(.release, at: 16.790) == [.end])
+    #expect(tracker.mouse(still, at: 16.809) == [])
+    #expect(tracker.tick(at: 17.0) == [])
+    #expect(tracker.active == nil)
+  }
+
+  @Test func holdEndsOnTimeoutWithoutReleaseShortcut() {
+    var tracker = PointerTracker()
+    _ = tracker.shortcut(.laser, at: 1.0)
+    #expect(tracker.mouse(still, at: 1.01) == [.begin(.laser)])
+    #expect(tracker.tick(at: 1.05) == [])
+    #expect(tracker.tick(at: 1.2) == [.end])
+  }
+
+  @Test func unannouncedStreamIsMagnifierAfterConfirmation() {
+    var tracker = PointerTracker()
+    var t = 20.568
+    var updates: [PointerUpdate] = []
+    for _ in 0..<3 {
+      updates += tracker.mouse(moving, at: t)
+      t += 0.008
+    }
+    #expect(updates.isEmpty)
+    updates = tracker.mouse(moving, at: t)
+    #expect(updates == [.begin(.magnifier), .move(dx: 8, dy: -4)])
+    t += 0.008
+    #expect(tracker.mouse(moving, at: t) == [.move(dx: 2, dy: -1)])
+    #expect(tracker.tick(at: t + 0.2) == [.end])
+  }
+
+  @Test func shortBlipIsNotAMagnifier() {
+    var tracker = PointerTracker()
+    _ = tracker.mouse(still, at: 5.0)
+    _ = tracker.mouse(still, at: 5.008)
+    #expect(tracker.tick(at: 5.2) == [])
+    // A later stream must be counted from scratch.
+    _ = tracker.mouse(still, at: 6.0)
+    _ = tracker.mouse(still, at: 6.008)
+    #expect(tracker.active == nil)
+  }
+}

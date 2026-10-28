@@ -1,0 +1,157 @@
+import NorwiiKit
+import SwiftUI
+
+struct StatusPanel: View {
+  let model: AppModel
+
+  var body: some View {
+    @Bindable var settings = model.settings
+    let device = model.device
+
+    VStack(alignment: .leading, spacing: 12) {
+      Text("Normii").font(.headline)
+
+      VStack(alignment: .leading, spacing: 6) {
+        StatusRow(
+          title: "Dongle", ok: device.donglePresent,
+          detail: device.donglePresent ? "Connected" : "Not found")
+        StatusRow(title: "Presenter", ok: device.clicker == .connected, detail: clickerText)
+        if device.clicker == .connected, let battery = device.battery {
+          HStack {
+            Text("Battery").frame(width: 70, alignment: .leading)
+            Gauge(value: Double(battery), in: 0...100) {}
+              .gaugeStyle(.accessoryLinearCapacity)
+              .tint(battery <= 15 ? .red : .green)
+            Text("\(battery)%").monospacedDigit().frame(width: 40, alignment: .trailing)
+          }
+        }
+      }
+
+      warnings
+
+      Divider()
+
+      Text("Laser (hold the pointer button)").font(.subheadline.bold())
+      HStack(spacing: 8) {
+        ForEach(LaserColor.allCases) { color in
+          Circle()
+            .fill(Color(nsColor: color.nsColor))
+            .frame(width: 18, height: 18)
+            .overlay(
+              Circle().stroke(Color.primary, lineWidth: settings.laserColor == color ? 2 : 0)
+                .padding(-3)
+            )
+            .onTapGesture { settings.laserColor = color }
+        }
+        Spacer()
+        Button("Try") { model.preview(.laser) }.controlSize(.small)
+      }
+      LabeledSlider(title: "Size", value: $settings.laserSize, range: 8...40, format: "%.0f pt")
+
+      Text("Magnifier (double-tap the pointer button)").font(.subheadline.bold())
+      LabeledSlider(title: "Zoom", value: $settings.magnifierZoom, range: 1.25...5, format: "%.2g×")
+      LabeledSlider(
+        title: "Diameter", value: $settings.magnifierDiameter, range: 150...600, format: "%.0f pt")
+      HStack {
+        Spacer()
+        Button("Try") { model.preview(.magnifier) }.controlSize(.small)
+      }
+
+      LabeledSlider(
+        title: "Speed", value: $settings.sensitivity, range: 0.3...3, format: "%.1f×")
+
+      Divider()
+
+      Toggle("Show battery percentage", isOn: $settings.showBatteryPercent)
+      Toggle(
+        "Launch at login",
+        isOn: Binding(get: { model.launchAtLogin }, set: { model.setLaunchAtLogin($0) }))
+
+      HStack {
+        Spacer()
+        Button("Quit Normii") { NSApp.terminate(nil) }
+      }
+    }
+    .padding(14)
+    .frame(width: 320)
+  }
+
+  private var clickerText: String {
+    switch model.device.clicker {
+    case .connected: "Connected"
+    case .disconnected: "Off or out of range"
+    case .unknown: model.device.donglePresent ? "Waiting…" : "—"
+    }
+  }
+
+  @ViewBuilder private var warnings: some View {
+    let permissions = model.permissions
+    VStack(alignment: .leading, spacing: 6) {
+      if model.device.mouseMode == .denied || model.device.keyboardMode == .denied
+        || (model.device.donglePresent && !permissions.inputMonitoring)
+      {
+        Warning(text: "Input Monitoring is needed to read the clicker.") {
+          Permissions.openSettings(.inputMonitoring)
+        }
+      }
+      if !permissions.postEvents {
+        Warning(text: "Accessibility is needed to filter the clicker's ⌘A/⌘L keys.") {
+          Permissions.openSettings(.accessibility)
+        }
+      }
+      if !permissions.screenRecording {
+        Warning(text: "Screen Recording is needed by the magnifier.") {
+          Permissions.openSettings(.screenRecording)
+        }
+      }
+      if model.originalAppRunning {
+        Warning(text: "Quit Norwii Presenter: it competes for the dongle.", action: nil)
+      }
+    }
+  }
+}
+
+private struct StatusRow: View {
+  let title: String
+  let ok: Bool
+  let detail: String
+
+  var body: some View {
+    HStack {
+      Text(title).frame(width: 70, alignment: .leading)
+      Circle().fill(ok ? Color.green : Color.secondary.opacity(0.5)).frame(width: 8, height: 8)
+      Text(detail).foregroundStyle(.secondary)
+    }
+  }
+}
+
+private struct Warning: View {
+  let text: String
+  let action: (() -> Void)?
+
+  var body: some View {
+    HStack(alignment: .firstTextBaseline) {
+      Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.yellow)
+      Text(text).font(.callout).fixedSize(horizontal: false, vertical: true)
+      Spacer(minLength: 4)
+      if let action {
+        Button("Open…", action: action).controlSize(.small)
+      }
+    }
+  }
+}
+
+private struct LabeledSlider: View {
+  let title: String
+  @Binding var value: Double
+  let range: ClosedRange<Double>
+  let format: String
+
+  var body: some View {
+    HStack {
+      Text(title).frame(width: 70, alignment: .leading)
+      Slider(value: $value, in: range)
+      Text(String(format: format, value)).monospacedDigit().frame(width: 52, alignment: .trailing)
+    }
+  }
+}

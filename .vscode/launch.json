@@ -1,0 +1,24 @@
+{
+  "configurations": [
+    {
+      "type": "swift",
+      "request": "launch",
+      "args": [],
+      "cwd": "${workspaceFolder:Normii}/NorwiiKit",
+      "name": "Debug normii-probe (NorwiiKit)",
+      "target": "normii-probe",
+      "configuration": "debug",
+      "preLaunchTask": "swift: Build Debug normii-probe (NorwiiKit)"
+    },
+    {
+      "type": "swift",
+      "request": "launch",
+      "args": [],
+      "cwd": "${workspaceFolder:Normii}/NorwiiKit",
+      "name": "Release normii-probe (NorwiiKit)",
+      "target": "normii-probe",
+      "configuration": "release",
+      "preLaunchTask": "swift: Build Release normii-probe (NorwiiKit)"
+    }
+  ]
+}
