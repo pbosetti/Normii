@@ -2,8 +2,8 @@
 //
 // Usage: normii-log [--rate HZ] [--tidy]
 //
-// Each press prints a header, then one row per sample period; each release
-// prints an empty line. Columns:
+// Each press prints a header, then one row per motion report (or, with --rate,
+// per sample period); each release prints an empty line. Columns:
 //   t      seconds since the press
 //   dx,dy  motion counts summed over the sample period (+x right, +y down)
 //   x,y    motion counts accumulated since the press
@@ -27,7 +27,7 @@ func note(_ message: String) {
   FileHandle.standardError.write(Data((message + "\n").utf8))
 }
 
-var rate = 125.0
+var rate: Double?
 var tidy = false
 var arguments = CommandLine.arguments.dropFirst().makeIterator()
 while let arg = arguments.next() {
@@ -43,7 +43,7 @@ while let arg = arguments.next() {
     print(
       """
       usage: normii-log [--rate HZ] [--tidy]
-        -r, --rate HZ  sample rate (default 125 Hz, the clicker's native rate)
+        -r, --rate HZ  resample at HZ (default: one row per report, ~125 Hz)
         -t, --tidy     tidy CSV: time,variable,value
       """)
     exit(0)
@@ -51,20 +51,24 @@ while let arg = arguments.next() {
     fail("unknown option \(arg); see --help")
   }
 }
-if rate > 125 { note("note: the clicker reports at 125 Hz; faster rates repeat zero rows") }
+// The sample timer is not in step with the reports, so near 125 Hz rows randomly get 0 or 2 reports.
+if let rate, rate > 60 {
+  note("note: the clicker reports at ~125 Hz; rates above 60 Hz alias, omit --rate for one row per report")
+}
 
 @MainActor
 final class Logger {
   let device = DeviceMonitor()
-  let period: TimeInterval
+  /// nil: one row per report.
+  let period: TimeInterval?
   var pressedAt: TimeInterval?
   var timer: Timer?
   var dx = 0, dy = 0, x = 0, y = 0, wheel = 0, pan = 0
 
   let tidy: Bool
 
-  init(rate: Double, tidy: Bool) {
-    period = 1 / rate
+  init(rate: Double?, tidy: Bool) {
+    period = rate.map { 1 / $0 }
     self.tidy = tidy
     device.onPointer = { [unowned self] update in
       switch update {
@@ -79,6 +83,7 @@ final class Logger {
       dy += report.dy
       wheel += report.wheel
       pan += report.pan
+      if period == nil { sample() }
     }
   }
 
@@ -111,7 +116,8 @@ final class Logger {
   private func press() {
     pressedAt = ProcessInfo.processInfo.systemUptime
     dx = 0; dy = 0; x = 0; y = 0; wheel = 0; pan = 0
-    print(tidy ? "#clear time,variable,value" : "#clear t,dx,dy,x,y,wheel,pan")
+    print(tidy ? "#clear\ntime,variable,value" : "#clear\nt,dx,dy,x,y,wheel,pan")
+    guard let period else { return }
     let timer = Timer(timeInterval: period, repeats: true) { [unowned self] _ in
       MainActor.assumeIsolated { sample() }
     }

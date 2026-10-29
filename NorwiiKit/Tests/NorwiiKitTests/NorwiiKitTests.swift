@@ -49,6 +49,17 @@ import Testing
     #expect(result.events == [KeyEvent(usage: 0x4E, isDown: false, modifiers: 0)])
   }
 
+  @Test func swallowsWindowsModeControlShortcuts() {
+    var filter = KeyboardFilter()
+    var result = filter.process(KeyboardReport(modifiers: 0x01, keys: [0x04]))
+    #expect(result.events.isEmpty)
+    #expect(result.shortcuts == [.release])
+    _ = filter.process(KeyboardReport(modifiers: 0, keys: []))
+    result = filter.process(KeyboardReport(modifiers: 0x01, keys: [0x0F]))
+    #expect(result.events.isEmpty)
+    #expect(result.shortcuts == [.laser])
+  }
+
   @Test func plainLAndShiftedShortcutsPassThrough() {
     var filter = KeyboardFilter()
     #expect(filter.process(KeyboardReport(modifiers: 0, keys: [0x0F])).events.count == 1)

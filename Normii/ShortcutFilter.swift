@@ -75,7 +75,7 @@ final class ShortcutFilter {
       return false
     }
     let stroke = KeyStroke(keyCode: key, flags: event.flags)
-    let candidate = stroke == .commandA || stroke == .commandL || remapped.contains(stroke)
+    let candidate = KeyStroke.pointerShortcuts.contains(stroke) || remapped.contains(stroke)
     let recentlySeen =
       seen[stroke].map {
         ProcessInfo.processInfo.systemUptime - $0 < Self.correlationWindow

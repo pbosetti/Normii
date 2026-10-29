@@ -23,11 +23,11 @@ While the button is held, Normii holds the shortcut, and the button's own keystr
 ## Build
 
 ```sh
-DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer \
-  xcodebuild -project Normii.xcodeproj -scheme Normii -configuration Release \
-  -derivedDataPath build build
+./build.sh
 open build/Build/Products/Release/Normii.app
 ```
+
+`build.sh` builds the app and the `NorwiiKit` tools (`normii-probe`, `normii-log`) in Release mode.
 
 You can also open `Normii.xcodeproj` in Xcode and run it. The UI-free core lives in
 the local package [`NorwiiKit/`](NorwiiKit/) (`swift test` there runs the tests).
@@ -66,13 +66,17 @@ through the classifier.
 `normii-log` prints the clicker's motion as CSV while the pointer button is held:
 
 ```sh
-cd NorwiiKit && swift run normii-log --rate 50 > motion.csv
+cd NorwiiKit && swift run normii-log > motion.csv
 ```
+
+By default it prints one row per motion report (about 125 Hz). `-r`/`--rate HZ` sums the reports
+over fixed periods instead; keep it at or below 60 Hz, because the timer is not in step with the
+clicker and faster rates give rows with zero or double motion.
 
 Each press starts with the header `t,dx,dy,x,y,wheel,pan`:
 
 - `t` is the time in seconds since the press.
-- `dx`/`dy` are the motion counts in the sample period.
+- `dx`/`dy` are the motion counts in the report (or sample period).
 - `x`/`y` are the counts accumulated since the press.
 
 A release prints an empty line. With `-t`/`--tidy`, each sample is written as one `time,variable,value` row per variable instead. The clicker fuses its sensors on board, so only relative motion is available at 125 Hz, with no raw gyro or accelerometer data. Quit Normii first, because it holds the mouse interface exclusively.

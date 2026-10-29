@@ -27,8 +27,12 @@ struct KeyStroke: Hashable {
     self.init(keyCode: keyCode, flags: flags)
   }
 
-  static let commandA = KeyStroke(keyCode: 0, flags: .maskCommand)
-  static let commandL = KeyStroke(keyCode: 37, flags: .maskCommand)
+  /// The firmware's pointer shortcuts, as ⌘ (Mac mode) and ⌃ (Windows mode).
+  static func pointer(_ shortcut: PointerShortcut) -> [KeyStroke] {
+    let key: CGKeyCode = shortcut == .laser ? 37 : 0
+    return [KeyStroke(keyCode: key, flags: .maskCommand), KeyStroke(keyCode: key, flags: .maskControl)]
+  }
+  static let pointerShortcuts = Set(pointer(.laser) + pointer(.release))
 
   /// HID keyboard usage → macOS virtual key code.
   private static let keyCodes: [UInt8: CGKeyCode] = {

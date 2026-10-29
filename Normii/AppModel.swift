@@ -43,7 +43,7 @@ final class AppModel {
   init() {
     overlay = OverlayController(settings: settings)
     device.onShortcut = { [unowned self] in
-      shortcutFilter.clickerSent($0 == .laser ? .commandL : .commandA)
+      KeyStroke.pointer($0).forEach(shortcutFilter.clickerSent)
     }
     device.onButton = { [unowned self] in handle($0, isDown: $1) }
     device.onPointer = { [unowned self] in handle($0) }
