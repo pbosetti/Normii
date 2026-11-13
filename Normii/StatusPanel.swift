@@ -64,6 +64,12 @@ struct StatusPanel: View {
 
       LabeledSlider(
         title: "Speed", value: $settings.sensitivity, range: 0.3...3, format: "%.1f×")
+      Picker("Screen", selection: $settings.pointerScreen) {
+        Text("All screens").tag(0)
+        ForEach(NSScreen.screens, id: \.displayID) { screen in
+          Text(screen.localizedName).tag(Int(screen.displayID))
+        }
+      }
 
       Text("Hold the pointer button to show the current mode; double-tap it to switch mode.")
         .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)

@@ -29,6 +29,8 @@ final class Settings {
   var magnifierDiameter: Double { didSet { save(magnifierDiameter, "magnifierDiameter") } }
   var sensitivity: Double { didSet { save(sensitivity, "sensitivity") } }
   var showBatteryPercent: Bool { didSet { save(showBatteryPercent, "showBatteryPercent") } }
+  /// Display ID the pointer stays on; 0 means all screens.
+  var pointerScreen: Int { didSet { save(pointerScreen, "pointerScreen") } }
   var buttonMappings: [ButtonMapping] {
     didSet { save((try? JSONEncoder().encode(buttonMappings)) ?? Data(), "buttonMappings") }
   }
@@ -50,6 +52,7 @@ final class Settings {
     magnifierDiameter = defaults.double(forKey: "magnifierDiameter")
     sensitivity = defaults.double(forKey: "sensitivity")
     showBatteryPercent = defaults.bool(forKey: "showBatteryPercent")
+    pointerScreen = defaults.integer(forKey: "pointerScreen")
     buttonMappings =
       defaults.data(forKey: "buttonMappings").flatMap {
         try? JSONDecoder().decode([ButtonMapping].self, from: $0)

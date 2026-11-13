@@ -187,7 +187,7 @@ final class AppModel {
       effect = .laser
     }
     shownEffect = effect
-    position = NSEvent.mouseLocation
+    position = clampToScreens(NSEvent.mouseLocation)
     overlay.show(effect, at: position)
     if effect == .magnifier { startCapture() }
   }
@@ -208,7 +208,9 @@ final class AppModel {
   }
 
   private func clampToScreens(_ point: CGPoint) -> CGPoint {
-    let frames = NSScreen.screens.map(\.frame)
+    let chosen = NSScreen.screens.filter { Int($0.displayID) == settings.pointerScreen }
+    // A chosen screen that is unplugged falls back to all screens.
+    let frames = (chosen.isEmpty ? NSScreen.screens : chosen).map(\.frame)
     if frames.contains(where: { $0.contains(point) }) { return point }
     func clamp(_ p: CGPoint, _ r: CGRect) -> CGPoint {
       CGPoint(x: min(max(p.x, r.minX), r.maxX - 1), y: min(max(p.y, r.minY), r.maxY - 1))
