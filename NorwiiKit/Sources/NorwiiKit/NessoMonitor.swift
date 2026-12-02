@@ -1,0 +1,164 @@
+import Foundation
+import IOKit.hid
+import Observation
+
+public enum NessoMode: UInt8, Sendable {
+  case laser = 0, lens = 1, mouse = 2
+}
+
+/// The Nesso N1 state report: vendor input report 3 on usage page 0xFF4E
+/// (layout fixed by NessoFirmware/hid.cpp).
+public struct NessoReport: Equatable, Sendable {
+  public static let reportID: UInt8 = 0x03
+  public static let usagePage = 0xFF4E
+
+  public var mode: NessoMode
+  public var pressed: Bool
+  public var dx: Int
+  public var dy: Int
+  public var battery: Int?
+  /// +1 swipe up, -1 swipe down, 0 none.
+  public var swipe: Int
+
+  public init(
+    mode: NessoMode, pressed: Bool, dx: Int = 0, dy: Int = 0, battery: Int? = nil, swipe: Int = 0
+  ) {
+    self.mode = mode
+    self.pressed = pressed
+    self.dx = dx
+    self.dy = dy
+    self.battery = battery
+    self.swipe = swipe
+  }
+
+  /// Parses `[03, mode, flags, dx i16 LE, dy i16 LE, battery, event]`.
+  public init?(_ bytes: [UInt8]) {
+    guard bytes.count >= 9, bytes[0] == Self.reportID, let mode = NessoMode(rawValue: bytes[1])
+    else { return nil }
+    self.mode = mode
+    pressed = bytes[2] & 0x01 != 0
+    dx = Int(Int16(bitPattern: UInt16(bytes[3]) | UInt16(bytes[4]) << 8))
+    dy = Int(Int16(bitPattern: UInt16(bytes[5]) | UInt16(bytes[6]) << 8))
+    battery = bytes[7] <= 100 ? Int(bytes[7]) : nil
+    swipe = bytes[8] == 1 ? 1 : bytes[8] == 2 ? -1 : 0
+  }
+}
+
+/// Turns Nesso state reports into the same pointer updates and button events
+/// as the Norwii, so AppModel handles both alike.
+public struct NessoTracker {
+  public private(set) var mode = NessoMode.laser
+  public private(set) var isPressed = false
+
+  public init() {}
+
+  public mutating func report(_ report: NessoReport)
+    -> (pointer: [PointerUpdate], buttons: [(ClickerButton, Bool)])
+  {
+    var pointer: [PointerUpdate] = []
+    if report.mode != mode {
+      pointer += endPress()
+      mode = report.mode
+      if mode != .mouse { pointer.append(.mode(effect)) }
+    }
+    // Mouse mode drives the real cursor through the HID mouse report instead.
+    let pressed = report.pressed && mode != .mouse
+    if pressed, !isPressed {
+      isPressed = true
+      pointer.append(.press)
+    }
+    if isPressed, report.dx != 0 || report.dy != 0 {
+      pointer.append(.move(dx: report.dx, dy: report.dy))
+    }
+    if !pressed { pointer += endPress() }
+    let swipe = ClickerButton.swipe(direction: report.swipe)
+    return (pointer, report.swipe == 0 ? [] : [(swipe, true), (swipe, false)])
+  }
+
+  /// Ends a press, e.g. when the Nesso disconnects.
+  public mutating func reset() -> [PointerUpdate] {
+    endPress()
+  }
+
+  public var effect: PointerEffect { mode == .lens ? .magnifier : .laser }
+
+  private mutating func endPress() -> [PointerUpdate] {
+    guard isPressed else { return [] }
+    isPressed = false
+    return [.release]
+  }
+}
+
+/// Watches paired Nesso N1 boards (BLE HID) and reports the selected one.
+@MainActor
+@Observable
+public final class NessoMonitor {
+  public struct Device: Hashable, Identifiable, Sendable {
+    public let id: String
+    public let name: String
+  }
+
+  /// Nessos currently connected to the Mac.
+  public private(set) var devices: [Device] = []
+  /// ID of the Nesso to listen to; empty means the first one found.
+  public var selectedID = "" { didSet { activate() } }
+  public private(set) var connected = false
+  public private(set) var battery: Int?
+  public private(set) var mode = NessoMode.laser
+  public var pointerMode: PointerEffect { tracker.effect }
+
+  @ObservationIgnored public var onPointer: ((PointerUpdate) -> Void)?
+  @ObservationIgnored public var onButton: ((ClickerButton, Bool) -> Void)?
+
+  @ObservationIgnored private let link = HIDLink(matching: [
+    kIOHIDDeviceUsagePageKey: NessoReport.usagePage
+  ])
+  @ObservationIgnored private var tracker = NessoTracker()
+  @ObservationIgnored private var active: IOHIDDevice?
+
+  public init() {}
+
+  public func start() {
+    link.onAttach = { [unowned self] in
+      // Shared open: macOS keeps the keyboard and mouse reports.
+      $0.open()
+      refresh()
+    }
+    link.onDetach = { [unowned self] _ in refresh() }
+    link.onReport = { [unowned self] iface, bytes in
+      guard iface.device == active, let report = NessoReport(bytes) else { return }
+      let (pointer, buttons) = tracker.report(report)
+      if let level = report.battery, level != battery { battery = level }
+      if tracker.mode != mode { mode = tracker.mode }
+      pointer.forEach { onPointer?($0) }
+      buttons.forEach { onButton?($0, $1) }
+    }
+    link.start()
+  }
+
+  private func refresh() {
+    devices = link.interfaces.map { Device(id: Self.id(of: $0), name: $0.product) }
+    activate()
+  }
+
+  private func activate() {
+    let ifaces = link.interfaces
+    let chosen =
+      ifaces.first { Self.id(of: $0) == selectedID } ?? (selectedID.isEmpty ? ifaces.first : nil)
+    guard chosen?.device != active else { return }
+    tracker.reset().forEach { onPointer?($0) }
+    active = chosen?.device
+    connected = active != nil
+    battery = nil
+  }
+
+  /// The serial number (the Bluetooth address for BLE devices), else the location ID.
+  private static func id(of iface: HIDInterface) -> String {
+    if let serial = IOHIDDeviceGetProperty(iface.device, kIOHIDSerialNumberKey as CFString)
+      as? String, !serial.isEmpty
+    {
+      return serial
+    }
+    return String(iface.locationID)
+  }
+}

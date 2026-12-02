@@ -8,13 +8,18 @@ import ServiceManagement
 @Observable
 final class AppModel {
   let device = DeviceMonitor()
+  let nesso = NessoMonitor()
   let settings = Settings()
   let permissions = Permissions()
+  let firmware = FirmwareInstaller()
   private(set) var originalAppRunning = false
   private(set) var launchAtLogin = SMAppService.mainApp.status == .enabled
 
   /// Current pointer mode (double-tap the pointer button to switch).
-  var pointerMode: PointerEffect { device.pointerMode }
+  var pointerMode: PointerEffect { usesNesso ? nesso.pointerMode : device.pointerMode }
+  var usesNesso: Bool { settings.controller == .nesso }
+  /// Where the laser or magnifier is, or was last, in AppKit screen coordinates.
+  private(set) var position = CGPoint.zero
 
   /// Progress of recording a new button mapping.
   enum Learning: Equatable {
@@ -28,16 +33,19 @@ final class AppModel {
   @ObservationIgnored private let capture = ScreenCapture()
   @ObservationIgnored private let shortcutFilter = ShortcutFilter()
   @ObservationIgnored private var shownEffect: PointerEffect?
-  @ObservationIgnored private var position = CGPoint.zero
   @ObservationIgnored private var timer: Timer?
   /// Remapped buttons currently held, with the shortcut that was pressed for them.
   @ObservationIgnored private var heldShortcuts: [ClickerButton: KeyCombo] = [:]
   @ObservationIgnored private var keyMonitor: Any?
 
   var menuBarImage: NSImage {
-    MenuBarIcon.image(
-      donglePresent: device.donglePresent, clicker: device.clicker, battery: device.battery,
-      showPercent: settings.showBatteryPercent)
+    usesNesso
+      ? MenuBarIcon.image(
+        donglePresent: true, clicker: nesso.connected ? .connected : .disconnected,
+        battery: nesso.battery, showPercent: settings.showBatteryPercent)
+      : MenuBarIcon.image(
+        donglePresent: device.donglePresent, clicker: device.clicker, battery: device.battery,
+        showPercent: settings.showBatteryPercent)
   }
 
   init() {
@@ -45,14 +53,19 @@ final class AppModel {
     device.onShortcut = { [unowned self] in
       KeyStroke.pointer($0).forEach(shortcutFilter.clickerSent)
     }
-    device.onButton = { [unowned self] in handle($0, isDown: $1) }
-    device.onPointer = { [unowned self] in handle($0) }
+    // Both controllers keep running; only the chosen one drives the app.
+    device.onButton = { [unowned self] in if !usesNesso { handle($0, isDown: $1) } }
+    device.onPointer = { [unowned self] in if !usesNesso { handle($0) } }
+    nesso.onButton = { [unowned self] in if usesNesso { handle($0, isDown: $1) } }
+    nesso.onPointer = { [unowned self] in if usesNesso { handle($0) } }
+    nesso.selectedID = settings.nessoID
     capture.onFrame = { [unowned self] in overlay.setLensContents($0, displayID: $1) }
 
     permissions.refresh()
     if !permissions.inputMonitoring { permissions.requestInputMonitoring() }
     if !permissions.accessibility { permissions.requestAccessibility() }
     device.start()
+    nesso.start()
 
     let timer = Timer(timeInterval: 2, repeats: true) { [unowned self] _ in
       MainActor.assumeIsolated { poll() }
@@ -74,6 +87,11 @@ final class AppModel {
       NSLog("Normii: launch at login: \(error)")
     }
     launchAtLogin = SMAppService.mainApp.status == .enabled
+  }
+
+  func selectNesso(_ id: String) {
+    settings.nessoID = id
+    nesso.selectedID = id
   }
 
   /// Shows an effect at the cursor for a few seconds, to try settings without the clicker.
@@ -164,7 +182,7 @@ final class AppModel {
     case .mode:
       break
     case .press:
-      show(device.pointerMode)
+      show(pointerMode)
     case .move(let dx, let dy):
       guard shownEffect != nil else { return }
       // Mild acceleration: slow motions stay precise, quick swings cross the screen.

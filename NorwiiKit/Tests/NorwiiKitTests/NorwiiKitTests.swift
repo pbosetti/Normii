@@ -196,3 +196,49 @@ import Testing
     #expect(ClickerButton.consumer(usage: 0xEA).displayName == "Volume Down")
   }
 }
+
+@Suite struct NessoTests {
+  @Test func reportDecodesSignedDeltasBatteryAndSwipe() {
+    let report = NessoReport([0x03, 0x01, 0x01, 0xFE, 0xFF, 0x05, 0x00, 0x2A, 0x02])
+    #expect(
+      report == NessoReport(mode: .lens, pressed: true, dx: -2, dy: 5, battery: 42, swipe: -1))
+    #expect(NessoReport([0x03, 0x00, 0x00, 0, 0, 0, 0, 0xFF, 0])?.battery == nil)
+    #expect(NessoReport([0x03, 0x07, 0x00, 0, 0, 0, 0, 0, 0]) == nil)
+    #expect(NessoReport([0x02, 0x00, 0x00, 0, 0, 0, 0, 0, 0]) == nil)
+  }
+
+  @Test func holdPressesMovesAndReleases() {
+    var tracker = NessoTracker()
+    #expect(tracker.report(NessoReport(mode: .laser, pressed: true, dx: 3)).pointer
+      == [.press, .move(dx: 3, dy: 0)])
+    #expect(tracker.report(NessoReport(mode: .laser, pressed: true)).pointer == [])
+    #expect(
+      tracker.report(NessoReport(mode: .laser, pressed: false, dy: 1)).pointer
+        == [.move(dx: 0, dy: 1), .release])
+    #expect(tracker.report(NessoReport(mode: .laser, pressed: false, dx: 9)).pointer == [])
+  }
+
+  @Test func modeChangesEndThePressAndMouseModeNeverPresses() {
+    var tracker = NessoTracker()
+    _ = tracker.report(NessoReport(mode: .laser, pressed: true))
+    #expect(tracker.report(NessoReport(mode: .lens, pressed: false)).pointer
+      == [.release, .mode(.magnifier)])
+    #expect(tracker.effect == .magnifier)
+    #expect(tracker.report(NessoReport(mode: .mouse, pressed: true, dx: 4)).pointer == [])
+    #expect(tracker.report(NessoReport(mode: .laser, pressed: false)).pointer == [.mode(.laser)])
+  }
+
+  @Test func swipeIsAPressAndReleaseOfOneButton() {
+    var tracker = NessoTracker()
+    let buttons = tracker.report(NessoReport(mode: .laser, pressed: false, swipe: 1)).buttons
+    #expect(buttons.map(\.0) == [.swipe(direction: 1), .swipe(direction: 1)])
+    #expect(buttons.map(\.1) == [true, false])
+  }
+
+  @Test func resetReleasesOnlyWhilePressed() {
+    var tracker = NessoTracker()
+    #expect(tracker.reset() == [])
+    _ = tracker.report(NessoReport(mode: .lens, pressed: true))
+    #expect(tracker.reset() == [.release])
+  }
+}

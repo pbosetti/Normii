@@ -8,6 +8,8 @@ USB `3243:0122`). It replaces the official *Norwii Presenter* app and does only 
 - **Magnifier.** Double-tap the pointer button to show a magnifier circle. Double-tap again to hide it.
 - **Menu bar status.** The icon shows the dongle and clicker connection and the battery level.
 
+Normii also supports an Arduino Nesso N1 (ESP32-C6) as a second controller. See [Arduino Nesso N1](#arduino-nesso-n1).
+
 Quit *Norwii Presenter* before running Normii, because both apps use the dongle.
 
 ## Button shortcuts
@@ -20,11 +22,36 @@ Any clicker button except the pointer can type a custom shortcut. This is meant 
 
 While the button is held, Normii holds the shortcut, and the button's own keystroke is filtered out. Mappings are stored in the app's preferences. Remove one with its **−** button.
 
+## Arduino Nesso N1
+
+**Controls.**
+
+- **Pointer mode** (portrait, yellow key on top):
+  - hold the yellow key for the laser;
+  - double-click it to switch between laser and magnifier;
+  - swipe left/right on the screen for ←/→. These work even without Normii;
+  - swipe up/down are two buttons you can map under [Button shortcuts](#button-shortcuts).
+- **Mouse mode.** The left side key toggles it. The mode is landscape, with the yellow key on the left:
+  - drag on the screen to move the cursor;
+  - tap the left or right half for a left or right click;
+  - the yellow key is the left button, so hold it while dragging to drag.
+- The Nesso screen shows the mode and battery.
+
+**Install the firmware.** Connect the Nesso with USB-C. In the Normii panel, switch the top toggle to **Nesso**, then use **Firmware → Install**. The app bundles the firmware only if `arduino-cli` and `espflash` were available when you ran `./build.sh`. To build it, install:
+
+- the esp32 core: `arduino-cli core install esp32:esp32`;
+- the libraries M5Unified, M5GFX and NimBLE-Arduino: `arduino-cli lib install M5Unified M5GFX NimBLE-Arduino`;
+- espflash: `cargo install espflash`, or a release binary from https://github.com/esp-rs/espflash.
+
+**Pair.** In System Settings → Bluetooth, connect to `Nesso-XXXX`. Then pick it in the Normii panel's device menu. macOS caches the device's HID layout. If a firmware update changes it, forget the device in Bluetooth settings and pair again.
+
+**Pointing.** The Nesso's IMU has no compass, so pointing is relative, like the Norwii: the laser starts where the cursor is. Leave the Nesso still on a table for a second to recalibrate the gyro. The Speed slider applies to both controllers.
+
 ## Build
 
 ```sh
 ./build.sh
-open build/Build/Products/Release/Normii.app
+open build/Products/Release/Normii.app
 ```
 
 `build.sh` builds the app and the `NorwiiKit` tools (`normii-probe`, `normii-log`) in Release mode.

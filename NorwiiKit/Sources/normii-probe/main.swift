@@ -2,7 +2,8 @@
 // queries, to reverse-engineer the protocol.
 //
 // Usage: normii-probe [--seize-mouse] [--keyboard] [--seize-keyboard] [--auto] [--effect HEX]
-//                     [--duration SECONDS] [--script] [--out FILE]
+//                     [--duration SECONDS] [--script] [--out FILE] [--nesso]
+// --nesso watches paired Nesso N1 boards (vendor page 0xFF4E) instead of the dongle.
 // --script prompts a fixed sequence of gestures (with and without the app
 // mouse effect) and marks each step in the log.
 // Stdin commands: b (battery), s (TX status), e HEX (app mouse effect),
@@ -23,6 +24,7 @@ struct Options {
   var duration: TimeInterval?
   var script = false
   var out: String?
+  var nesso = false
 
   init(_ args: [String]) {
     var it = args.dropFirst().makeIterator()
@@ -38,6 +40,7 @@ struct Options {
       case "--duration": duration = it.next().flatMap { TimeInterval($0) }
       case "--script": script = true
       case "--out": out = it.next()
+      case "--nesso": nesso = true
       default:
         print("unknown option \(arg)")
         exit(2)
@@ -49,13 +52,16 @@ struct Options {
 @MainActor
 final class Probe {
   let options: Options
-  let link = HIDLink()
+  let link: HIDLink
   let t0 = ProcessInfo.processInfo.systemUptime
   var timer: Timer?
   let outFile: FileHandle?
 
   init(options: Options) {
     self.options = options
+    link =
+      options.nesso
+      ? HIDLink(matching: [kIOHIDDeviceUsagePageKey: NessoReport.usagePage]) : HIDLink()
     if let path = options.out {
       FileManager.default.createFile(atPath: path, contents: nil)
       outFile = FileHandle(forWritingAtPath: path)
@@ -137,6 +143,8 @@ final class Probe {
           + "loc=0x\(String(iface.locationID, radix: 16)) \(iface.product)")
       let result: IOReturn
       switch iface.kind {
+      case _ where options.nesso:
+        result = iface.open()
       case .vendor:
         result = iface.open()
       case .mouse:

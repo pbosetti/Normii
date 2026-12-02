@@ -17,6 +17,11 @@ enum LaserColor: String, CaseIterable, Identifiable {
   }
 }
 
+/// Which presenter drives the pointer.
+enum Controller: String {
+  case norwii, nesso
+}
+
 /// User preferences, persisted in UserDefaults.
 @MainActor
 @Observable
@@ -31,6 +36,9 @@ final class Settings {
   var showBatteryPercent: Bool { didSet { save(showBatteryPercent, "showBatteryPercent") } }
   /// Display ID the pointer stays on; 0 means all screens.
   var pointerScreen: Int { didSet { save(pointerScreen, "pointerScreen") } }
+  var controller: Controller { didSet { save(controller.rawValue, "controller") } }
+  /// ID of the Nesso to listen to; empty means the first one connected.
+  var nessoID: String { didSet { save(nessoID, "nessoID") } }
   var buttonMappings: [ButtonMapping] {
     didSet { save((try? JSONEncoder().encode(buttonMappings)) ?? Data(), "buttonMappings") }
   }
@@ -53,6 +61,8 @@ final class Settings {
     sensitivity = defaults.double(forKey: "sensitivity")
     showBatteryPercent = defaults.bool(forKey: "showBatteryPercent")
     pointerScreen = defaults.integer(forKey: "pointerScreen")
+    controller = Controller(rawValue: defaults.string(forKey: "controller") ?? "") ?? .norwii
+    nessoID = defaults.string(forKey: "nessoID") ?? ""
     buttonMappings =
       defaults.data(forKey: "buttonMappings").flatMap {
         try? JSONDecoder().decode([ButtonMapping].self, from: $0)

@@ -9,26 +9,28 @@ struct StatusPanel: View {
     let device = model.device
 
     VStack(alignment: .leading, spacing: 12) {
-      Text("Normii").font(.headline)
+      HStack {
+        Text("Normii").font(.headline)
+        Spacer()
+        Picker("Controller", selection: $settings.controller) {
+          Text("Norwii").tag(Controller.norwii)
+          Text("Nesso").tag(Controller.nesso)
+        }
+        .pickerStyle(.segmented).labelsHidden().fixedSize()
+      }
 
       VStack(alignment: .leading, spacing: 6) {
-        StatusRow(
-          title: "Dongle", ok: device.donglePresent,
-          detail: device.donglePresent ? "Connected" : "Not found")
-        StatusRow(title: "Presenter", ok: device.clicker == .connected, detail: clickerText)
-        HStack {
-          Text("Mode").frame(width: 70, alignment: .leading)
-          Image(systemName: model.pointerMode == .laser ? "light.max" : "plus.magnifyingglass")
-          Text(model.pointerMode == .laser ? "Laser" : "Magnifier").foregroundStyle(.secondary)
-        }
-        if device.clicker == .connected, let battery = device.battery {
-          HStack {
-            Text("Battery").frame(width: 70, alignment: .leading)
-            Gauge(value: Double(battery), in: 0...100) {}
-              .gaugeStyle(.accessoryLinearCapacity)
-              .tint(battery <= 15 ? .red : .green)
-            Text("\(battery)%").monospacedDigit().frame(width: 40, alignment: .trailing)
-          }
+        if model.usesNesso {
+          nessoStatus
+        } else {
+          StatusRow(
+            title: "Dongle", ok: device.donglePresent,
+            detail: device.donglePresent ? "Connected" : "Not found")
+          StatusRow(title: "Presenter", ok: device.clicker == .connected, detail: clickerText)
+          modeRow(
+            model.pointerMode == .laser
+              ? ("light.max", "Laser") : ("plus.magnifyingglass", "Magnifier"))
+          if device.clicker == .connected { batteryRow(device.battery) }
         }
       }
 
@@ -95,6 +97,74 @@ struct StatusPanel: View {
     .onDisappear { model.cancelLearning() }
   }
 
+  @ViewBuilder private var nessoStatus: some View {
+    let nesso = model.nesso
+    Picker(
+      "Device",
+      selection: Binding(get: { model.settings.nessoID }, set: { model.selectNesso($0) })
+    ) {
+      Text(nesso.devices.isEmpty ? "None connected" : "First connected").tag("")
+      ForEach(nesso.devices) { Text($0.name).tag($0.id) }
+      // Keep a remembered Nesso selectable while it is off.
+      if !model.settings.nessoID.isEmpty,
+        !nesso.devices.contains(where: { $0.id == model.settings.nessoID })
+      {
+        Text("Remembered (off)").tag(model.settings.nessoID)
+      }
+    }
+    StatusRow(
+      title: "Nesso", ok: nesso.connected,
+      detail: nesso.connected ? "Connected" : "Pair it in Bluetooth settings")
+    if nesso.connected {
+      switch nesso.mode {
+      case .laser: modeRow(("light.max", "Laser"))
+      case .lens: modeRow(("plus.magnifyingglass", "Magnifier"))
+      case .mouse: modeRow(("computermouse", "Mouse"))
+      }
+      batteryRow(nesso.battery)
+    }
+    HStack {
+      Text("Pointer").frame(width: 70, alignment: .leading)
+      Text("\(Int(model.position.x)), \(Int(model.position.y))")
+        .monospacedDigit().foregroundStyle(.secondary)
+    }
+    HStack {
+      Text("Firmware").frame(width: 70, alignment: .leading)
+      if model.firmware.isRunning { ProgressView().controlSize(.small) }
+      Spacer()
+      Button("Install…") { model.firmware.install() }
+        .controlSize(.small)
+        .disabled(!model.firmware.isAvailable || model.firmware.isRunning)
+    }
+    let status =
+      model.firmware.isAvailable
+      ? model.firmware.status : "Not bundled: run ./build.sh with arduino-cli and espflash."
+    if !status.isEmpty {
+      Text(status).font(.caption).foregroundStyle(.secondary)
+        .lineLimit(3).fixedSize(horizontal: false, vertical: true)
+    }
+  }
+
+  private func modeRow(_ mode: (symbol: String, name: String)) -> some View {
+    HStack {
+      Text("Mode").frame(width: 70, alignment: .leading)
+      Image(systemName: mode.symbol)
+      Text(mode.name).foregroundStyle(.secondary)
+    }
+  }
+
+  @ViewBuilder private func batteryRow(_ battery: Int?) -> some View {
+    if let battery {
+      HStack {
+        Text("Battery").frame(width: 70, alignment: .leading)
+        Gauge(value: Double(battery), in: 0...100) {}
+          .gaugeStyle(.accessoryLinearCapacity)
+          .tint(battery <= 15 ? .red : .green)
+        Text("\(battery)%").monospacedDigit().frame(width: 40, alignment: .trailing)
+      }
+    }
+  }
+
   @ViewBuilder private var buttonMappings: some View {
     Text("Button shortcuts").font(.subheadline.bold())
     ForEach(model.settings.buttonMappings) { mapping in
@@ -117,14 +187,17 @@ struct StatusPanel: View {
       case .idle:
         Text(
           model.settings.buttonMappings.isEmpty
-            ? "Make a clicker button (e.g. a side one) type a shortcut." : ""
+            ? (model.usesNesso
+              ? "Make a swipe up or down type a shortcut."
+              : "Make a clicker button (e.g. a side one) type a shortcut.") : ""
         )
         .font(.caption).foregroundStyle(.secondary)
         Spacer()
         Button("Add…") { model.startLearning() }.controlSize(.small)
       case .button:
         ProgressView().controlSize(.small)
-        Text("Press a button on the clicker…").font(.callout)
+        Text(model.usesNesso ? "Swipe up or down on the Nesso…" : "Press a button on the clicker…")
+          .font(.callout)
         Spacer()
         Button("Cancel") { model.cancelLearning() }.controlSize(.small)
       case .shortcut(let button):
@@ -147,15 +220,21 @@ struct StatusPanel: View {
   @ViewBuilder private var warnings: some View {
     let permissions = model.permissions
     VStack(alignment: .leading, spacing: 6) {
-      if model.device.mouseMode == .denied || model.device.keyboardMode == .denied
-        || (model.device.donglePresent && !permissions.inputMonitoring)
+      if model.usesNesso
+        ? !permissions.inputMonitoring
+        : model.device.mouseMode == .denied || model.device.keyboardMode == .denied
+          || (model.device.donglePresent && !permissions.inputMonitoring)
       {
         Warning(text: "Input Monitoring is needed to read the clicker.") {
           Permissions.openSettings(.inputMonitoring)
         }
       }
       if !permissions.accessibility {
-        Warning(text: "Accessibility is needed to filter the clicker's ⌘A/⌘L keys.") {
+        Warning(
+          text: model.usesNesso
+            ? "Accessibility is needed to type button shortcuts."
+            : "Accessibility is needed to filter the clicker's ⌘A/⌘L keys."
+        ) {
           Permissions.openSettings(.accessibility)
         }
       }
@@ -164,7 +243,7 @@ struct StatusPanel: View {
           Permissions.openSettings(.screenRecording)
         }
       }
-      if model.originalAppRunning {
+      if model.originalAppRunning, !model.usesNesso {
         Warning(text: "Quit Norwii Presenter: it competes for the dongle.", action: nil)
       }
     }

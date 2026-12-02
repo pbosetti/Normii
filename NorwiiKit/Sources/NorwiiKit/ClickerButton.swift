@@ -11,6 +11,8 @@ public enum ClickerButton: Hashable, Codable, Sendable {
   case wheel(direction: Int)
   /// An unrecognised frame on the vendor interface.
   case vendor(bytes: [UInt8])
+  /// A Nesso N1 touch swipe: +1 up, -1 down.
+  case swipe(direction: Int)
 
   public var displayName: String {
     switch self {
@@ -24,6 +26,8 @@ public enum ClickerButton: Hashable, Codable, Sendable {
       direction > 0 ? "Wheel up" : "Wheel down"
     case .vendor(let bytes):
       "Vendor " + bytes.hexString
+    case .swipe(let direction):
+      direction > 0 ? "Swipe up" : "Swipe down"
     }
   }
 

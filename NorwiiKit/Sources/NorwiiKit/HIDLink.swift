@@ -136,7 +136,8 @@ private final class ReportBuffer {
   deinit { pointer.deallocate() }
 }
 
-/// Watches for Norwii dongles and delivers their input reports on the main run loop.
+/// Watches for matching HID devices (Norwii dongles by default) and delivers their
+/// input reports on the main run loop.
 @MainActor
 public final class HIDLink {
   public var onAttach: ((HIDInterface) -> Void)?
@@ -149,9 +150,9 @@ public final class HIDLink {
   private let manager: IOHIDManager
   private var started = false
 
-  public init(vendorID: Int = NorwiiDongle.vendorID) {
+  public init(matching: [String: Any] = [kIOHIDVendorIDKey: NorwiiDongle.vendorID]) {
     manager = IOHIDManagerCreate(kCFAllocatorDefault, IOOptionBits(kIOHIDOptionsTypeNone))
-    IOHIDManagerSetDeviceMatching(manager, [kIOHIDVendorIDKey: vendorID] as CFDictionary)
+    IOHIDManagerSetDeviceMatching(manager, matching as CFDictionary)
   }
 
   public func start() {
