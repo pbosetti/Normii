@@ -195,6 +195,10 @@ final class AppModel {
       if shownEffect == .magnifier { startCapture() }
     case .release:
       hide()
+    case .zoom(let scale):
+      guard shownEffect == .magnifier else { return }
+      overlay.zoomScale = scale
+      overlay.move(to: position)
     }
   }
 

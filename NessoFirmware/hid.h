@@ -10,8 +10,8 @@ bool is_connected();
 void set_battery(uint8_t level);  // 0..100, 0xFF unknown (ignored for the BAS)
 void send_key_tap(uint8_t usage);
 void send_mouse(uint8_t buttons, int dx, int dy);
-// mode: 0 laser, 1 lens, 2 mouse. Battery byte comes from set_battery().
-// Returns false if the notification could not be queued.
-bool send_state(uint8_t mode, bool pressed, int16_t dx, int16_t dy, uint8_t event);
+// mode: 0 laser, 1 lens, 2 mouse; zoom: -63..63, packed in flags bits 1-7.
+// Battery byte comes from set_battery(). Returns false if the notification could not be queued.
+bool send_state(uint8_t mode, bool pressed, int zoom, int16_t dx, int16_t dy, uint8_t event);
 
 }  // namespace Hid

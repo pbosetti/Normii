@@ -40,5 +40,6 @@ void take_counts(int16_t &dx, int16_t &dy) { g_counts.take(dx, dy); }
 void clear_counts() { g_counts.clear(); }
 bool bias_learned() { return g_filter.bias_learned; }
 float rate_dps() { return g_rate; }
+int zoom_step(int last) { return MotionMath::zoom_step(g_filter.up, last); }
 
 }  // namespace Motion

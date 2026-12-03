@@ -5,6 +5,8 @@
 #include <cstdio>
 #include <cstring>
 
+#include "icons.h"
+
 namespace Ui {
 namespace {
 
@@ -22,8 +24,8 @@ bool g_dirty = true;
 Status g_drawn;
 char g_info_drawn[40] = "";
 
-const char *mode_label(uint8_t m) {
-  return m == 0 ? "LASER" : (m == 1 ? "LENS" : "MOUSE");
+const uint16_t *mode_icon(uint8_t m) {
+  return m == 0 ? kIcon_laser : (m == 1 ? kIcon_magnifier : kIcon_mouse);
 }
 
 void draw_battery(int level) {
@@ -62,11 +64,9 @@ void draw_info(const Status &s) {
 void draw_all(const Status &s) {
   auto &d = M5.Display;
   d.fillScreen(TFT_BLACK);
-  d.setTextColor(TFT_WHITE, TFT_BLACK);
-  d.setTextDatum(middle_center);
-  d.setTextSize(g_landscape ? 4 : 3);
-  d.drawString(mode_label(s.mode), d.width() / 2, d.height() / 2);
-  d.setTextDatum(top_left);
+  // rgb565_t: plain RGB565 words, as make_icons.swift writes them (uint16_t means swapped).
+  d.pushImage((d.width() - kIconSize) / 2, (d.height() - kIconSize) / 2, kIconSize, kIconSize,
+              reinterpret_cast<const lgfx::rgb565_t *>(mode_icon(s.mode)));
   draw_battery(s.battery);
   g_info_drawn[0] = 0;
   draw_info(s);

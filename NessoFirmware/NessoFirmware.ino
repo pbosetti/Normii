@@ -25,6 +25,7 @@ static bool g_was_connected = false;
 static uint8_t g_mouse_buttons = 0;  // bit0 left, bit1 right
 static uint8_t g_sent_mode = 0xFF;
 static bool g_sent_pressed = false;
+static int g_zoom = 0, g_sent_zoom = 0;  // lens zoom step, only while held in lens mode
 static uint32_t g_last_vendor = 0, g_last_battery = 0, g_last_imu_us = 0;
 static int g_battery = -1;
 
@@ -62,14 +63,15 @@ static void pump_vendor(uint32_t now) {
   if (!changed && !beat && !moving) return;
   int16_t dx = 0, dy = 0;
   if (g_pressed) Motion::take_counts(dx, dy);
-  if (!changed && !beat && !dx && !dy) return;
+  if (!changed && !beat && !dx && !dy && g_zoom == g_sent_zoom) return;
   // A lost release or swipe would leave the Mac wrong until the next heartbeat: retry.
   // shortcut: motion counts of a failed send are dropped, fine for a few ms of jitter.
-  if (!Hid::send_state(g_mode, g_pressed, dx, dy, g_event)) return;
+  if (!Hid::send_state(g_mode, g_pressed, g_zoom, dx, dy, g_event)) return;
   g_event = Hid::kEventNone;
   g_force_send = false;
   g_sent_mode = g_mode;
   g_sent_pressed = g_pressed;
+  g_sent_zoom = g_zoom;
   g_last_vendor = now;
 }
 
@@ -170,6 +172,8 @@ void loop() {
     }
     if (!g_pressed) Motion::clear_counts();
   }
+  // Transient: every hold starts from the Mac's zoom setting (step 0).
+  g_zoom = g_mode == kLens && g_pressed ? Motion::zoom_step(g_zoom) : 0;
 
   handle_touch(now);
   pump_vendor(now);

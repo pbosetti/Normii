@@ -35,7 +35,7 @@ While the button is held, Normii holds the shortcut, and the button's own keystr
   - drag on the screen to move the cursor;
   - tap the left or right half for a left or right click;
   - the yellow key is the left button, so hold it while dragging to drag.
-- The Nesso screen shows the mode and battery.
+- The Nesso screen shows the mode (as an icon) and battery. To change the icons, replace `laser.png`, `magnifier.png` and `mouse.png` in `NessoFirmware/` and run `swift make_icons.swift` there.
 
 **Install the firmware.** Connect the Nesso with USB-C. In the Normii panel, switch the top toggle to **Nesso**, then use **Firmware → Install**. The app bundles the firmware only if `arduino-cli` and `espflash` were available when you ran `./build.sh`. To build it, install:
 
@@ -72,10 +72,11 @@ For **Launch at login**, copy `Normii.app` to `/Applications` first.
 Without Accessibility, Normii leaves the clicker's keyboard alone. Navigation still
 works, but holding the pointer button also sends ⌘A/⌘L to the front app.
 
-The project signs with "Sign to Run Locally" (ad-hoc). macOS ties the permissions above
-to the signature, so **every rebuild needs them granted again**. To avoid that, add your
-Apple ID in Xcode → Settings → Accounts and set the target's *Team* to your Personal Team
-(`DEVELOPMENT_TEAM`). The app is then signed with a stable Apple Development certificate.
+The project signs with an Apple Development certificate (`DEVELOPMENT_TEAM` in the
+project). macOS ties the permissions above to the signature, and this one stays the same
+across rebuilds, so you grant them once. To build on another account, set the target's
+*Team* to your own (add your Apple ID in Xcode → Settings → Accounts first). With ad-hoc
+signing ("Sign to Run Locally") **every rebuild needs the permissions granted again**.
 
 ## How it works
 

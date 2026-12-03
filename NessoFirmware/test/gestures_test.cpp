@@ -145,6 +145,23 @@ static void test_motion() {
   Rates turn_right = project({0, 0, -45}, {0, 0, 1}, kPointAxis, kYawSign, kPitchSign);
   assert(near(turn_right.yaw, 45, 1e-3f) && near(turn_right.pitch, 0, 1e-3f));
 
+  // Lens zoom from roll (right = +): dead band, full scale at 90 deg, pitch window.
+  auto rolled = [](float deg) {  // flat pose, rolled right by deg: up leans to -Y
+    float r = deg * kDegToRad;
+    return Vec3{0, -std::sin(r), std::cos(r)};
+  };
+  assert(zoom_step(rolled(0), 0) == 0 && zoom_step(rolled(4.9f), 0) == 0);
+  assert(zoom_step(rolled(-4.9f), 0) == 0);
+  assert(zoom_step(rolled(90), 0) == 63 && zoom_step(rolled(-90), 0) == -63);
+  int half = zoom_step(rolled(47.5f), 0);  // halfway between 5 and 90 deg: 31.5 steps
+  assert(half == 31 || half == 32);
+  assert(zoom_step(rolled(170), 0) == 63);    // past 90 deg stays at the limit
+  // Top edge 40 deg up: outside the pitch window, the last step is kept.
+  float e = 40 * kDegToRad;
+  assert(zoom_step({-std::sin(e), 0, std::cos(e)}, 17) == 17);
+  float e2 = 25 * kDegToRad;
+  assert(zoom_step({-std::sin(e2), 0, std::cos(e2)}, 17) == 0);
+
   // Remainder carry: 0.3 counts x 10 = 3, none lost.
   CountAccum acc;
   for (int i = 0; i < 10; i++) acc.add(0.3f, -0.3f);

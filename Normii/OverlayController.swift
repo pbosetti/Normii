@@ -10,6 +10,8 @@ final class OverlayController {
   private var panels: [OverlayPanel] = []
   private var current: OverlayPanel?
   private(set) var effect: PointerEffect?
+  /// Transient factor on the magnifier zoom (the Nesso's roll); reset by show().
+  var zoomScale = 1.0
 
   init(settings: Settings) {
     self.settings = settings
@@ -23,6 +25,7 @@ final class OverlayController {
 
   func show(_ effect: PointerEffect, at point: CGPoint) {
     self.effect = effect
+    zoomScale = 1
     current?.clear()
     move(to: point)
   }
@@ -36,7 +39,7 @@ final class OverlayController {
       current = panel
       panel.orderFrontRegardless()
     }
-    panel.draw(effect, at: point, settings: settings)
+    panel.draw(effect, at: point, settings: settings, zoom: settings.magnifierZoom * zoomScale)
   }
 
   /// A new screen frame for the lens; ignored if it belongs to another display.
@@ -112,7 +115,7 @@ private final class OverlayPanel: NSPanel {
     view.layer?.addSublayer(laser)
   }
 
-  func draw(_ effect: PointerEffect, at point: CGPoint, settings: Settings) {
+  func draw(_ effect: PointerEffect, at point: CGPoint, settings: Settings, zoom: Double) {
     let local = CGPoint(x: point.x - frame.minX, y: point.y - frame.minY)
     CATransaction.begin()
     CATransaction.setDisableActions(true)
@@ -138,7 +141,7 @@ private final class OverlayPanel: NSPanel {
       lensContent.cornerRadius = diameter / 2
       lens.shadowPath = CGPath(ellipseIn: lens.bounds, transform: nil)
       // Region of the captured screen (unit coordinates, origin bottom-left) shown in the lens.
-      let side = diameter / settings.magnifierZoom
+      let side = diameter / zoom
       let width = side / frame.width
       let height = side / frame.height
       lensContent.contentsRect = CGRect(

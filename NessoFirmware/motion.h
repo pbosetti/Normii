@@ -11,5 +11,7 @@ void take_counts(int16_t &dx, int16_t &dy);
 void clear_counts();
 bool bias_learned();
 float rate_dps();  // magnitude of bias-corrected gyro
+// Lens zoom step from the current roll (see MotionMath::zoom_step).
+int zoom_step(int last);
 
 }  // namespace Motion

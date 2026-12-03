@@ -1,5 +1,6 @@
 // Pure IMU math: no Arduino includes, host-testable.
 #pragma once
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 
@@ -68,6 +69,26 @@ constexpr Vec3 kPointAxis{-1, 0, 0};
 // Gyro is right-handed: turning right is a negative rotation about "up" (+dx), and
 // tilting the top edge down a negative one about p x up (+dy, the Mac's "down").
 constexpr float kYawSign = -1, kPitchSign = -1;
+constexpr Vec3 kScreenNormal{0, 0, 1};
+
+// Lens zoom from roll, as a step in -63..63 (the 7 free bits of the report flags):
+// the Mac multiplies its zoom by 2^(step/63), so 90 deg right is 2x, 90 deg left 0.5x.
+constexpr float kZoomDeadDeg = 5, kZoomFullDeg = 90, kZoomMaxPitchDeg = 30;
+constexpr int kZoomSteps = 63;
+
+// Roll is unreliable when pointing steeply up or down: outside the pitch window the
+// last step is kept, so the zoom doesn't jump.
+inline int zoom_step(Vec3 up, int last) {
+  constexpr float kRadToDeg = 1 / kDegToRad;
+  float pitch = std::asin(std::clamp(dot(kPointAxis, up), -1.0f, 1.0f)) * kRadToDeg;
+  if (std::fabs(pitch) > kZoomMaxPitchDeg) return last;
+  // Rolling right lowers the right edge, so "up" leans toward the device's left.
+  Vec3 right = cross(kPointAxis, kScreenNormal);
+  float roll = std::atan2(-dot(up, right), dot(up, kScreenNormal)) * kRadToDeg;
+  float s = std::clamp(
+      (std::fabs(roll) - kZoomDeadDeg) / (kZoomFullDeg - kZoomDeadDeg), 0.0f, 1.0f);
+  return static_cast<int>(std::lround(std::copysign(s, roll) * kZoomSteps));
+}
 
 // p: device axis pointing from bottom to top edge. Signs flip after hardware test.
 inline Rates project(Vec3 w, Vec3 up, Vec3 p, float yaw_sign, float pitch_sign) {

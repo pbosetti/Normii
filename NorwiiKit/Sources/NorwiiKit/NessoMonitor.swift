@@ -14,6 +14,8 @@ public struct NessoReport: Equatable, Sendable {
 
   public var mode: NessoMode
   public var pressed: Bool
+  /// Lens zoom step from the Nesso's roll, -63…63: the zoom is scaled by 2^(zoom/63).
+  public var zoom: Int
   public var dx: Int
   public var dy: Int
   public var battery: Int?
@@ -21,22 +23,26 @@ public struct NessoReport: Equatable, Sendable {
   public var swipe: Int
 
   public init(
-    mode: NessoMode, pressed: Bool, dx: Int = 0, dy: Int = 0, battery: Int? = nil, swipe: Int = 0
+    mode: NessoMode, pressed: Bool, zoom: Int = 0, dx: Int = 0, dy: Int = 0, battery: Int? = nil,
+    swipe: Int = 0
   ) {
     self.mode = mode
     self.pressed = pressed
+    self.zoom = zoom
     self.dx = dx
     self.dy = dy
     self.battery = battery
     self.swipe = swipe
   }
 
-  /// Parses `[03, mode, flags, dx i16 LE, dy i16 LE, battery, event]`.
+  /// Parses `[03, mode, flags, dx i16 LE, dy i16 LE, battery, event]`; flags bit 0 is
+  /// "pressed", bits 1-7 the signed zoom step.
   public init?(_ bytes: [UInt8]) {
     guard bytes.count >= 9, bytes[0] == Self.reportID, let mode = NessoMode(rawValue: bytes[1])
     else { return nil }
     self.mode = mode
     pressed = bytes[2] & 0x01 != 0
+    zoom = Int(Int8(bitPattern: bytes[2]) >> 1)
     dx = Int(Int16(bitPattern: UInt16(bytes[3]) | UInt16(bytes[4]) << 8))
     dy = Int(Int16(bitPattern: UInt16(bytes[5]) | UInt16(bytes[6]) << 8))
     battery = bytes[7] <= 100 ? Int(bytes[7]) : nil
@@ -49,6 +55,7 @@ public struct NessoReport: Equatable, Sendable {
 public struct NessoTracker {
   public private(set) var mode = NessoMode.laser
   public private(set) var isPressed = false
+  private var zoom = 0
 
   public init() {}
 
@@ -66,6 +73,10 @@ public struct NessoTracker {
     if pressed, !isPressed {
       isPressed = true
       pointer.append(.press)
+    }
+    if isPressed, mode == .lens, report.zoom != zoom {
+      zoom = report.zoom
+      pointer.append(.zoom(pow(2, Double(zoom) / 63)))
     }
     if isPressed, report.dx != 0 || report.dy != 0 {
       pointer.append(.move(dx: report.dx, dy: report.dy))
@@ -85,6 +96,7 @@ public struct NessoTracker {
   private mutating func endPress() -> [PointerUpdate] {
     guard isPressed else { return [] }
     isPressed = false
+    zoom = 0
     return [.release]
   }
 }

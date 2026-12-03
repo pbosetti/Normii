@@ -235,6 +235,31 @@ import Testing
     #expect(buttons.map(\.1) == [true, false])
   }
 
+  @Test func flagsCarryASignedZoomStep() {
+    // flags 0x83: pressed, zoom -63 (bits 1-7 = 0x41, two's complement over 7 bits).
+    #expect(NessoReport([0x03, 0x01, 0x83, 0, 0, 0, 0, 0x64, 0])?.zoom == -63)
+    #expect(NessoReport([0x03, 0x01, 0x7F, 0, 0, 0, 0, 0x64, 0])?.zoom == 63)
+    #expect(NessoReport([0x03, 0x01, 0x01, 0, 0, 0, 0, 0x64, 0])?.zoom == 0)
+  }
+
+  @Test func zoomOnlyWhileHeldInLensModeAndResetByRelease() {
+    var tracker = NessoTracker()
+    // Laser mode ignores zoom.
+    #expect(tracker.report(NessoReport(mode: .laser, pressed: true, zoom: 63)).pointer == [.press])
+    _ = tracker.report(NessoReport(mode: .lens, pressed: false))
+    #expect(
+      tracker.report(NessoReport(mode: .lens, pressed: true, zoom: 63)).pointer
+        == [.press, .zoom(2)])
+    #expect(tracker.report(NessoReport(mode: .lens, pressed: true, zoom: 63)).pointer == [])
+    #expect(
+      tracker.report(NessoReport(mode: .lens, pressed: true, zoom: -63)).pointer == [.zoom(0.5)])
+    _ = tracker.report(NessoReport(mode: .lens, pressed: false))
+    // The next hold starts again from the setting: the same step is announced anew.
+    #expect(
+      tracker.report(NessoReport(mode: .lens, pressed: true, zoom: -63)).pointer
+        == [.press, .zoom(0.5)])
+  }
+
   @Test func resetReleasesOnlyWhilePressed() {
     var tracker = NessoTracker()
     #expect(tracker.reset() == [])

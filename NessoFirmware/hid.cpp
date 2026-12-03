@@ -118,9 +118,9 @@ void send_mouse(uint8_t buttons, int dx, int dy) {
   } while (dx || dy);
 }
 
-bool send_state(uint8_t mode, bool pressed, int16_t dx, int16_t dy, uint8_t event) {
+bool send_state(uint8_t mode, bool pressed, int zoom, int16_t dx, int16_t dy, uint8_t event) {
   uint8_t r[8] = {mode,
-                  static_cast<uint8_t>(pressed ? 1 : 0),
+                  static_cast<uint8_t>((pressed ? 1 : 0) | (zoom & 0x7F) << 1),
                   static_cast<uint8_t>(dx & 0xFF),
                   static_cast<uint8_t>((dx >> 8) & 0xFF),
                   static_cast<uint8_t>(dy & 0xFF),

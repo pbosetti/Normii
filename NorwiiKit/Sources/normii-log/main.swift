@@ -74,7 +74,7 @@ final class Logger {
       switch update {
       case .press: press()
       case .release: release()
-      case .move, .mode: break
+      case .move, .mode, .zoom: break
       }
     }
     device.onMouseReport = { [unowned self] report in

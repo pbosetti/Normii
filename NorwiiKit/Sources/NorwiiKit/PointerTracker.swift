@@ -12,6 +12,8 @@ public enum PointerUpdate: Equatable, Sendable {
   case move(dx: Int, dy: Int)
   /// The pointer button went up: hide the effect.
   case release
+  /// Nesso only: scale the magnifier's zoom by this factor until the release.
+  case zoom(Double)
 }
 
 /// Turns the clicker's motion streams into press/move/release and mode changes
