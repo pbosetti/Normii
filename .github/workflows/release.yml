@@ -21,11 +21,33 @@ jobs:
           arduino-cli core install esp32:esp32@3.3.12
           arduino-cli lib install M5Unified@0.3.1 M5GFX@0.3.1 NimBLE-Arduino@2.6.0
 
-      # The runner has no signing certificate: sign ad-hoc ("Sign to Run Locally").
+      # The Apple Development identity the project signs with, in a throwaway keychain.
+      # Same certificate as local builds, so macOS keeps Normii's permissions across releases.
+      - name: Import signing certificate
+        env:
+          CERT_P12: ${{ secrets.SIGNING_CERT_P12 }}
+          CERT_PASSWORD: ${{ secrets.SIGNING_CERT_PASSWORD }}
+        run: |
+          if [ -z "$CERT_P12" ]; then echo "::error::SIGNING_CERT_P12 secret is missing"; exit 1; fi
+          kc="$RUNNER_TEMP/signing.keychain-db"
+          kc_pass=$(openssl rand -hex 16)
+          security create-keychain -p "$kc_pass" "$kc"
+          security set-keychain-settings -lut 21600 "$kc"
+          security unlock-keychain -p "$kc_pass" "$kc"
+          echo "$CERT_P12" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          security import "$RUNNER_TEMP/cert.p12" -k "$kc" -P "$CERT_PASSWORD" -T /usr/bin/codesign
+          rm "$RUNNER_TEMP/cert.p12"
+          # A .p12 exported from Keychain Access carries no chain: add Apple's intermediate.
+          curl -fsSL https://www.apple.com/certificateauthority/AppleWWDRCAG3.cer -o "$RUNNER_TEMP/wwdr.cer"
+          security import "$RUNNER_TEMP/wwdr.cer" -k "$kc"
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$kc_pass" "$kc" >/dev/null
+          security list-keychains -d user -s "$kc" $(security list-keychains -d user | tr -d '"')
+
+      # Manual style: no Xcode account on the runner, and a macOS app needs no profile.
       - name: Build app and firmware
         run: |
           export DEVELOPER_DIR="$(xcode-select -p)"
-          ./build.sh CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= MARKETING_VERSION="${GITHUB_REF_NAME#v}"
+          ./build.sh CODE_SIGN_STYLE=Manual MARKETING_VERSION="${GITHUB_REF_NAME#v}"
 
       - name: Package DMG
         run: |

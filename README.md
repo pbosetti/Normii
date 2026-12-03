@@ -65,10 +65,26 @@ For **Launch at login**, copy `Normii.app` to `/Applications` first.
 
 Pushing a tag like `v1.2.3` makes GitHub Actions build the app with the Nesso firmware,
 package it as `Normii-v1.2.3.dmg` and attach it to a GitHub release. The tag sets the app
-version. The CI build is ad-hoc signed and not notarized:
+version. CI signs with the same Apple Development certificate as local builds, so macOS
+keeps Normii's permissions across releases. It is not notarized: the first launch of a
+downloaded copy needs **Open Anyway** in System Settings → Privacy & Security.
 
-- the first launch needs **Open Anyway** in System Settings → Privacy & Security;
-- each release asks for the permissions again.
+CI reads the certificate from two repository secrets. To set them (again after renewing
+the certificate, which expires yearly):
+
+1. Check that the login keychain holds no identity besides **Apple Development: …**,
+   because the export below takes all of them: `security find-identity`.
+2. Export it with a random password, upload both, and delete the file. macOS asks you to
+   allow the private-key export.
+
+   ```sh
+   pw=$(openssl rand -hex 24)
+   security export -k ~/Library/Keychains/login.keychain-db -t identities -f pkcs12 \
+     -P "$pw" -o cert.p12
+   base64 -i cert.p12 | gh secret set SIGNING_CERT_P12
+   printf %s "$pw" | gh secret set SIGNING_CERT_PASSWORD
+   rm cert.p12
+   ```
 
 ## Permissions
 
