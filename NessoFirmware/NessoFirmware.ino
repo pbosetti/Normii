@@ -49,7 +49,8 @@ static void set_mode(Mode m) {
 }
 
 static bool read_key(m5::Button_Class &b, uint32_t now) {
-  if (b.isPressed()) Ui::activity(now);
+  // Only the press wakes the display: a long laser hold lets it go dark.
+  if (b.wasPressed()) Ui::activity(now);
   return b.isPressed();
 }
 
@@ -144,6 +145,7 @@ void loop() {
   if (connected != g_was_connected) {
     g_was_connected = connected;
     g_force_send = true;
+    Ui::activity(now);  // show the new link state
     if (!connected) {  // clear pressed and mouse buttons; vendor report goes out on reconnect
       g_pressed = false;
       g_mouse_buttons = 0;
@@ -192,5 +194,10 @@ void loop() {
   s.bias_learned = Motion::bias_learned();
   s.rate_dps = Motion::rate_dps();
   Ui::update(s, now);
-  delay(1);
+
+  // Sleep until the next IMU tick instead of spinning: the loop polls keys and touch over
+  // I2C, so running it every 1 ms kept the CPU busy for nothing.
+  uint32_t since = micros() - g_last_imu_us;
+  uint32_t wait_ms = since < kImuPeriodUs ? (kImuPeriodUs - since) / 1000 : 0;
+  delay(wait_ms ? wait_ms : 1);
 }

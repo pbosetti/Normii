@@ -10,12 +10,16 @@
 namespace Ui {
 namespace {
 
-constexpr uint32_t kDimMs = 30000, kOffMs = 120000, kInfoPeriodMs = 200;
+// Connected: backlight off soon after the last input (the screen is not needed to present).
+// Not connected: stay readable longer, to follow pairing. Either way the panel sleeps later.
+constexpr uint32_t kDarkMs = 3000, kDimMs = 30000, kOffMs = 120000, kInfoPeriodMs = 200;
 constexpr uint8_t kBrightFull = 128, kBrightDim = 12;
 // Rotation that puts the yellow key on top (portrait, confirmed) / on the left (landscape).
 constexpr int kPortraitRotation = 2, kLandscapeRotation = 3;
 
-enum class Power : uint8_t { Awake, Dim, Off };
+// Dim and Dark only lower the backlight: the panel keeps its image, so waking is instant.
+// Off puts the panel to sleep (slower to wake, needs a redraw).
+enum class Power : uint8_t { Awake, Dim, Dark, Off };
 
 Power g_power = Power::Awake;
 uint32_t g_last_input = 0, g_last_info = 0;
@@ -98,11 +102,14 @@ void activity(uint32_t now) {
 
 void update(const Status &s, uint32_t now) {
   uint32_t idle = now - g_last_input;
-  if (g_power == Power::Awake && idle >= kDimMs) {
+  if (s.connected && idle >= kDarkMs && (g_power == Power::Awake || g_power == Power::Dim)) {
+    M5.Display.setBrightness(0);
+    g_power = Power::Dark;
+  } else if (!s.connected && idle >= kDimMs && g_power == Power::Awake) {
     M5.Display.setBrightness(kBrightDim);
     g_power = Power::Dim;
   }
-  if (g_power == Power::Dim && idle >= kOffMs) {
+  if (g_power != Power::Awake && g_power != Power::Off && idle >= kOffMs) {
     M5.Display.sleep();
     g_power = Power::Off;
   }

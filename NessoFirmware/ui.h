@@ -13,9 +13,10 @@ struct Status {
 
 void begin();
 void set_landscape(bool landscape);
-// Redraws what changed; also handles dim/off timeouts.
+// Redraws what changed; also handles the backlight and sleep timeouts.
 void update(const Status &s, uint32_t now);
-// Call on any input: wakes the display. The input still acts (a presenter's first press must work).
+// Call on a key press, touch or connection change: wakes the display for a few seconds.
+// The input still acts (a presenter's first press must work).
 void activity(uint32_t now);
 
 }  // namespace Ui
