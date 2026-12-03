@@ -1,0 +1,45 @@
+name: Release
+
+on:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+
+permissions:
+  contents: write  # to create the GitHub release
+
+jobs:
+  dmg:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      # Same versions the firmware was developed against.
+      - name: Install firmware toolchain
+        run: |
+          brew install arduino-cli espflash
+          arduino-cli update
+          arduino-cli core install esp32:esp32@3.3.12
+          arduino-cli lib install M5Unified@0.3.1 M5GFX@0.3.1 NimBLE-Arduino@2.6.0
+
+      # The runner has no signing certificate: sign ad-hoc ("Sign to Run Locally").
+      - name: Build app and firmware
+        run: |
+          export DEVELOPER_DIR="$(xcode-select -p)"
+          ./build.sh CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= MARKETING_VERSION="${GITHUB_REF_NAME#v}"
+
+      - name: Package DMG
+        run: |
+          # Products land in build/Products or build/Build/Products depending on Xcode.
+          app=$(find build -maxdepth 4 -path '*/Release/Normii.app' -type d | head -1)
+          test -f "$app/Contents/Resources/nesso.bin"  # a release must carry the firmware
+          mkdir dmg
+          cp -R "$app" dmg/
+          ln -s /Applications dmg/Applications
+          hdiutil create -volname Normii -srcfolder dmg -format UDZO "Normii-$GITHUB_REF_NAME.dmg"
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" "Normii-$GITHUB_REF_NAME.dmg" \
+            --title "Normii $GITHUB_REF_NAME" --generate-notes

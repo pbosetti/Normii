@@ -61,6 +61,15 @@ the local package [`NorwiiKit/`](NorwiiKit/) (`swift test` there runs the tests)
 
 For **Launch at login**, copy `Normii.app` to `/Applications` first.
 
+### Releases
+
+Pushing a tag like `v1.2.3` makes GitHub Actions build the app with the Nesso firmware,
+package it as `Normii-v1.2.3.dmg` and attach it to a GitHub release. The tag sets the app
+version. The CI build is ad-hoc signed and not notarized:
+
+- the first launch needs **Open Anyway** in System Settings → Privacy & Security;
+- each release asks for the permissions again.
+
 ## Permissions
 
 | Permission | Why |

@@ -1,5 +1,6 @@
 #!/bin/sh
 # Builds Normii.app and the NorwiiKit command-line tools in Release mode.
+# Extra arguments are passed to xcodebuild as build settings, e.g. CODE_SIGN_IDENTITY=-
 set -eu
 cd "$(dirname "$0")"
 
@@ -19,7 +20,7 @@ else
 fi
 
 xcodebuild -project Normii.xcodeproj -scheme Normii -configuration Release \
-  -derivedDataPath build build
+  -derivedDataPath build build "$@"
 swift build --package-path NorwiiKit -c release
 
 echo "App:   build/Products/Release/Normii.app"
