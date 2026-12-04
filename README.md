@@ -8,7 +8,7 @@ USB `3243:0122`). It replaces the official *Norwii Presenter* app and does only 
 - **Magnifier.** Double-tap the pointer button to show a magnifier circle. Double-tap again to hide it.
 - **Menu bar status.** The icon shows the dongle and clicker connection and the battery level.
 
-Normii also supports an Arduino Nesso N1 (ESP32-C6) as a second controller. See [Arduino Nesso N1](#arduino-nesso-n1).
+Normii also supports an Arduino Nesso N1 (ESP32-C6) as a second controller. See [Arduino Nesso N1](#arduino-nesso-n1). A [Windows version](#windows) works with the Nesso only.
 
 Quit *Norwii Presenter* before running Normii, because both apps use the dongle.
 
@@ -47,6 +47,47 @@ While the button is held, Normii holds the shortcut, and the button's own keystr
 
 **Pointing.** The Nesso's IMU has no compass, so pointing is relative, like the Norwii: the laser starts where the cursor is. Leave the Nesso still on a table for a second to recalibrate the gyro. The Speed slider applies to both controllers.
 
+## Windows
+
+A tray app for Windows 11 and Windows 10 version 2004 or later (x64) that works with the **Nesso N1 only**. It has the Mac app's Nesso features: laser, magnifier with roll-to-zoom, mouse mode, swipe shortcuts and the firmware installer. The [controls](#arduino-nesso-n1) are the same.
+
+**Install.**
+
+1. Download `Normii-vX.Y.Z-windows.zip` from the [releases](../../releases).
+2. Unzip it anywhere, keeping the three files together: `Normii.exe`, `espflash.exe` and `nesso.bin`.
+3. Run `Normii.exe`. The app is not signed, so SmartScreen warns on the first launch: click **More info**, then **Run anyway**.
+
+There is no installer. To uninstall, quit Normii, turn off **Launch at login** first if you used it, and delete the folder. Settings are kept in `%APPDATA%\Normii\settings.json`.
+
+**Pair.** In Settings → Bluetooth & devices → Add device → Bluetooth, pick `Nesso-XXXX`. The Nesso connects to one computer at a time, so disconnect it from the Mac first, or turn the Mac's Bluetooth off.
+
+**The tray icon.** Windows 11 may hide a new icon under the **^** in the taskbar. Drag it onto the taskbar to keep it visible. The icon shows a dimmed link when no Nesso is connected, and the battery level when one is, as a glyph or as a percentage (*Show battery percentage*). The tooltip shows the device, mode and battery.
+
+- Left click opens the panel: device, status, laser, magnifier, speed and screen settings, swipe shortcuts, firmware, *Launch at login* and *Quit*.
+- Right click opens a menu with **Open** and **Quit**.
+
+**Swipe shortcuts.** Under **Button shortcuts**, click **Set…** next to *Swipe up* or *Swipe down*, then press the key or combination it should send, with Ctrl, Alt, Shift or Win if you like. Any key can be recorded, Esc included. Click **Cancel** to stop without recording, and **Clear** to remove a shortcut.
+
+**Install the firmware.** Connect the Nesso with USB-C and click **Install…** under *Firmware*. A full install also erases the Nesso's pairing. When it is done, remove the Nesso in Bluetooth & devices and pair it again.
+
+**Limits.**
+
+- The magnifier does not appear in screen sharing (Teams, Zoom…) or recordings: the audience sees the screen unmagnified. The laser does appear.
+- The magnifier does not support rotated (portrait) monitors.
+- Shortcuts cannot reach apps running as administrator. The laser and magnifier still draw over them.
+
+**Build from source** (Visual Studio 2022 or later with the C++ workload, CMake and Ninja), in a Developer PowerShell:
+
+```powershell
+cd windows
+cmake -B build -G Ninja
+cmake --build build
+ctest --test-dir build
+build\Normii.exe
+```
+
+`nesso-probe.exe`, built alongside, prints every report the Nesso sends. To bundle the firmware, have `arduino-cli` (with the libraries above) and `espflash` on PATH when configuring, or pass `-DESPFLASH=<path>\espflash.exe`. `nesso.bin` and `espflash.exe` then land next to `Normii.exe`.
+
 ## Build
 
 ```sh
@@ -64,8 +105,9 @@ For **Launch at login**, copy `Normii.app` to `/Applications` first.
 ### Releases
 
 Pushing a tag like `v1.2.3` makes GitHub Actions build the app with the Nesso firmware,
-package it as `Normii-v1.2.3.dmg` and attach it to a GitHub release. The tag sets the app
-version. CI signs with the same Apple Development certificate as local builds, so macOS
+package it as `Normii-v1.2.3.dmg` and attach it to a GitHub release. The same release gets
+`Normii-v1.2.3-windows.zip`, built on a Windows runner with the same firmware image. The
+tag sets the app version. CI signs with the same Apple Development certificate as local builds, so macOS
 keeps Normii's permissions across releases. It is not notarized: the first launch of a
 downloaded copy needs **Open Anyway** in System Settings → Privacy & Security.
 
