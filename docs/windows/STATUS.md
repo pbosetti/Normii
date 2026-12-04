@@ -33,7 +33,14 @@ Also done ahead of schedule:
    - *Screen* and *Speed* work, including multi-monitor clamping and mixed DPI.
    - A full-screen slideshow stays under the overlay, and swipes still change slides.
 2. **Owner check of milestone 5:** shortcuts are **owner-checked** (including Esc as a shortcut). Still to check: launch at login, and firmware install (bundled and ready, deferred by the owner). Installing needs `espflash` 4.7.0 (`espflash-x86_64-pc-windows-msvc.zip` from esp-rs/espflash releases) on PATH or passed as `-DESPFLASH=`, then a reconfigure so `nesso.bin` and `espflash.exe` land next to `Normii.exe`. After installing, remove the Nesso in Bluetooth & devices and pair it again.
-3. **Milestone 6:** `release.yml` (`dmg` uploads artifacts, a new `windows` job, a new `publish` job) and the README Windows section. Delegate as in the plan: Sonnet for `release.yml`, Haiku for the README.
+3. **Milestone 6:**
+   - `release.yml` is done but not yet run on GitHub:
+     - `dmg` now uploads the DMG and `nesso.bin` as artifacts;
+     - `windows` builds and tests on `windows-latest` with `-DNORMII_VERSION`, then zips `Normii/{Normii.exe, espflash.exe 4.7.0, nesso.bin}` as `Normii-vX.Y.Z-windows.zip`;
+     - `publish` creates the release with both files.
+     The `windows` job's steps were run locally.
+     The actions are checkout v7, upload-artifact v7 and download-artifact v8. MSVC comes from `Enter-VsDevShell` rather than `ilammy/msvc-dev-cmd`, which is unmaintained since January 2024 and still on Node 20.
+   - Still to do: the README Windows section.
 
 ## Notes
 

@@ -11,7 +11,7 @@ jobs:
   dmg:
     runs-on: macos-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
       # Same versions the firmware was developed against.
       - name: Install firmware toolchain
@@ -58,10 +58,89 @@ jobs:
           cp -R "$app" dmg/
           ln -s /Applications dmg/Applications
           hdiutil create -volname Normii -srcfolder dmg -format UDZO "Normii-$GITHUB_REF_NAME.dmg"
+          # The Windows zip carries the same firmware image.
+          cp "$app/Contents/Resources/nesso.bin" nesso.bin
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dmg
+          path: Normii-${{ github.ref_name }}.dmg
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: firmware
+          path: nesso.bin
+          if-no-files-found: error
+
+  windows:
+    runs-on: windows-latest
+    needs: dmg
+    # Not bash: Git's /usr/bin/link would shadow MSVC's link.exe.
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v7
+
+      # No arduino-cli here: the firmware target is skipped and the image
+      # built by the dmg job is bundled instead.
+      - name: Build and test
+        run: |
+          # MSVC environment from Visual Studio itself (no third-party action).
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * `
+            -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          Import-Module "$vs\Common7\Tools\Microsoft.VisualStudio.DevShell.dll"
+          Enter-VsDevShell -VsInstallPath $vs -SkipAutomaticLocation -DevCmdArguments '-arch=x64 -host_arch=x64'
+          $version = $env:GITHUB_REF_NAME.TrimStart('v')
+          cmake -S windows -B windows/build -G Ninja -DCMAKE_BUILD_TYPE=Release "-DNORMII_VERSION=$version"
+          if ($LASTEXITCODE) { exit 1 }
+          cmake --build windows/build
+          if ($LASTEXITCODE) { exit 1 }
+          ctest --test-dir windows/build --output-on-failure
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: firmware
+          path: firmware
+
+      - name: Fetch espflash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download v4.7.0 --repo esp-rs/espflash --pattern espflash-x86_64-pc-windows-msvc.zip --dir espflash
+          if ($LASTEXITCODE) { exit 1 }
+          Expand-Archive espflash/espflash-x86_64-pc-windows-msvc.zip -DestinationPath espflash
+
+      - name: Package zip
+        run: |
+          New-Item -ItemType Directory Normii | Out-Null
+          Copy-Item windows/build/Normii.exe, espflash/espflash.exe, firmware/nesso.bin Normii/
+          Compress-Archive -Path Normii -DestinationPath "Normii-$env:GITHUB_REF_NAME-windows.zip"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows
+          path: Normii-${{ github.ref_name }}-windows.zip
+          if-no-files-found: error
+
+  publish:
+    runs-on: ubuntu-latest
+    needs: [dmg, windows]
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: dmg
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: windows
 
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" "Normii-$GITHUB_REF_NAME.dmg" \
+          gh release create "$GITHUB_REF_NAME" \
+            "Normii-$GITHUB_REF_NAME.dmg" "Normii-$GITHUB_REF_NAME-windows.zip" \
+            --repo "$GITHUB_REPOSITORY" \
             --title "Normii $GITHUB_REF_NAME" --generate-notes
