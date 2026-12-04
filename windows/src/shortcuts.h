@@ -15,8 +15,9 @@ namespace Normii {
 void send_combo(const KeyCombo &combo, bool down);
 
 /// Waits for the next non-modifier key-down anywhere, with the Ctrl/Alt/
-/// Shift/Win state at that moment, and swallows it. Esc alone cancels. When
-/// done, posts `message` to `notify`; the result is then in `take()`.
+/// Shift/Win state at that moment, and swallows it; any key counts, Esc too
+/// (cancel with `cancel()`). When done, posts `message` to `notify`; the
+/// result is then in `take()`.
 class ShortcutLearner {
 public:
   ShortcutLearner(HWND notify, UINT message)
@@ -28,7 +29,7 @@ public:
   bool start();
   void cancel();
   bool active() const { return _hook != nullptr; }
-  /// The learned shortcut (nullopt when Esc cancelled); stops the hook.
+  /// The learned shortcut (nullopt if none); stops the hook.
   std::optional<KeyCombo> take();
 
 private:

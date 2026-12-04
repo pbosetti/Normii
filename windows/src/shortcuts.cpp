@@ -144,22 +144,18 @@ bool ShortcutLearner::key(UINT msg, const KBDLLHOOKSTRUCT &info) {
       (info.flags & LLKHF_INJECTED) || is_modifier(info.vkCode))
     return false;
   uint8_t mods = current_mods();
-  if (info.vkCode == VK_ESCAPE && mods == 0) {
-    _result.reset();
-  } else {
-    KeyCombo combo;
-    combo.vk = WORD(info.vkCode);
-    combo.scan = WORD(info.scanCode);
-    combo.extended = (info.flags & LLKHF_EXTENDED) != 0;
-    combo.mods = mods;
-    std::wstring label;
-    for (const Modifier &m : modifiers)
-      if (mods & m.bit)
-        label += std::wstring(m.name) + L"+";
-    label += key_name(combo.vk, combo.scan, combo.extended);
-    combo.label = to_utf8(label);
-    _result = combo;
-  }
+  KeyCombo combo;
+  combo.vk = WORD(info.vkCode);
+  combo.scan = WORD(info.scanCode);
+  combo.extended = (info.flags & LLKHF_EXTENDED) != 0;
+  combo.mods = mods;
+  std::wstring label;
+  for (const Modifier &m : modifiers)
+    if (mods & m.bit)
+      label += std::wstring(m.name) + L"+";
+  label += key_name(combo.vk, combo.scan, combo.extended);
+  combo.label = to_utf8(label);
+  _result = combo;
   _done = true;
   // Win released after a swallowed key would open Start: type an unassigned
   // key first so Windows sees Win as used.
