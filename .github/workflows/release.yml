@@ -114,9 +114,10 @@ jobs:
 
       - name: Package zip
         run: |
-          New-Item -ItemType Directory Normii | Out-Null
-          Copy-Item windows/build/Normii.exe, espflash/espflash.exe, firmware/nesso.bin Normii/
-          Compress-Archive -Path Normii -DestinationPath "Normii-$env:GITHUB_REF_NAME-windows.zip"
+          # Staged under dist/: the checkout already has a Normii/ (the Xcode project).
+          New-Item -ItemType Directory dist/Normii | Out-Null
+          Copy-Item windows/build/Normii.exe, espflash/espflash.exe, firmware/nesso.bin dist/Normii/
+          Compress-Archive -Path dist/Normii -DestinationPath "Normii-$env:GITHUB_REF_NAME-windows.zip"
 
       - uses: actions/upload-artifact@v7
         with:
