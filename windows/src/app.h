@@ -84,6 +84,7 @@ private:
   void update_active();
   void handle_pointer(const PointerUpdate &update);
   void handle_swipe(const SwipeEvent &swipe);
+  void release_shortcuts();
   void show(PointerEffect effect);
   void hide();
   Point clamp_to_screens(Point p) const;
@@ -105,6 +106,7 @@ private:
   Point _position;
   std::optional<PointerEffect> _shown;
   std::vector<Screen> _screens;
+  std::optional<KeyCombo> _held_up, _held_down; // pressed by a swipe
   std::unique_ptr<Tray> _tray;
   std::unique_ptr<Panel> _panel;
   std::unique_ptr<FirmwareInstaller> _firmware;

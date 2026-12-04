@@ -9,13 +9,14 @@
 
 #include <cmath>
 #include <format>
+#include <utility>
 
 namespace Normii {
 
 namespace {
 
 enum : UINT_PTR { timer_pointer = 1 };
-enum : UINT { WM_PANEL_FONTS = WM_APP + 50 };
+enum : UINT { WM_PANEL_FONTS = WM_APP + 50, WM_PANEL_LEARNED };
 
 constexpr int swatch_count = 5;
 constexpr int gap = 8; // px between the panel and the tray icon
@@ -94,9 +95,7 @@ void Panel::init_controls() {
     SendMessageW(bar, TBM_SETPAGESIZE, 0, 5);
   }
   SendDlgItemMessageW(_hwnd, IDC_BATTERY, PBM_SETRANGE32, 0, 100);
-  // Not wired yet: shortcut learning arrives with milestone 5.
-  EnableWindow(GetDlgItem(_hwnd, IDC_UP_SET), FALSE);
-  EnableWindow(GetDlgItem(_hwnd, IDC_DOWN_SET), FALSE);
+  _learner = std::make_unique<ShortcutLearner>(_hwnd, WM_PANEL_LEARNED);
   update_fonts();
 }
 
@@ -151,6 +150,7 @@ void Panel::show(const RECT &anchor) {
 void Panel::hide() {
   if (!visible())
     return;
+  stop_learning();
   KillTimer(_hwnd, timer_pointer);
   ShowWindow(_hwnd, SW_HIDE);
   _hidden_at = GetTickCount64();
@@ -297,16 +297,58 @@ void Panel::refresh_settings() {
   for (int i = 0; i < swatch_count; ++i)
     InvalidateRect(GetDlgItem(_hwnd, IDC_SWATCH0 + i), nullptr, FALSE);
   fill_screens();
-  set_text(IDC_UP_LABEL,
-           s.swipe_up ? to_wide(s.swipe_up->label).c_str() : L"None");
-  set_text(IDC_DOWN_LABEL,
-           s.swipe_down ? to_wide(s.swipe_down->label).c_str() : L"None");
-  EnableWindow(GetDlgItem(_hwnd, IDC_UP_CLEAR), s.swipe_up.has_value());
-  EnableWindow(GetDlgItem(_hwnd, IDC_DOWN_CLEAR), s.swipe_down.has_value());
+  show_shortcuts();
   CheckDlgButton(_hwnd, IDC_SHOW_PERCENT,
                  s.show_battery_percent ? BST_CHECKED : BST_UNCHECKED);
   CheckDlgButton(_hwnd, IDC_AUTOSTART,
                  _app.launch_at_login() ? BST_CHECKED : BST_UNCHECKED);
+}
+
+void Panel::show_shortcuts() {
+  const Settings &s = _app.settings();
+  struct Row {
+    int set, label, clear;
+    const std::optional<KeyCombo> &combo;
+  };
+  for (const Row &row : {Row{IDC_UP_SET, IDC_UP_LABEL, IDC_UP_CLEAR, s.swipe_up},
+                         Row{IDC_DOWN_SET, IDC_DOWN_LABEL, IDC_DOWN_CLEAR,
+                             s.swipe_down}}) {
+    bool learning = _learning == row.set;
+    set_text(row.set, learning ? L"Cancel" : L"Set…");
+    set_text(row.label, learning   ? L"Type a shortcut…"
+                        : row.combo ? to_wide(row.combo->label).c_str()
+                                    : L"None");
+    EnableWindow(GetDlgItem(_hwnd, row.clear),
+                 !learning && row.combo.has_value());
+  }
+}
+
+// MARK: - Shortcut learning
+
+void Panel::start_learning(int set_id) {
+  stop_learning();
+  if (_learner->start())
+    _learning = set_id;
+  show_shortcuts();
+}
+
+void Panel::stop_learning() {
+  if (!_learning)
+    return;
+  _learner->cancel();
+  _learning = 0;
+  show_shortcuts();
+}
+
+void Panel::learned() {
+  if (!_learning)
+    return;
+  int row = std::exchange(_learning, 0);
+  if (auto combo = _learner->take())
+    _app.update_settings([&](Settings &s) {
+      (row == IDC_UP_SET ? s.swipe_up : s.swipe_down) = *combo;
+    });
+  show_shortcuts();
 }
 
 // MARK: - Input
@@ -376,6 +418,13 @@ void Panel::command(int id, int code) {
   case IDC_FW_INSTALL:
     _app.firmware().install();
     refresh_status();
+    break;
+  case IDC_UP_SET:
+  case IDC_DOWN_SET:
+    if (_learning == id)
+      stop_learning();
+    else
+      start_learning(id);
     break;
   case IDC_UP_CLEAR:
   case IDC_DOWN_CLEAR:
@@ -449,6 +498,9 @@ INT_PTR Panel::handle(UINT msg, WPARAM wparam, LPARAM lparam) {
     return FALSE;
   case WM_COMMAND:
     command(LOWORD(wparam), HIWORD(wparam));
+    return TRUE;
+  case WM_PANEL_LEARNED:
+    learned();
     return TRUE;
   case WM_HSCROLL:
     if (lparam)

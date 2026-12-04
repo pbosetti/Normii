@@ -2,6 +2,7 @@
 
 #include "panel.h"
 #include "resource.h"
+#include "shortcuts.h"
 #include "text.h"
 #include "tray.h"
 
@@ -187,6 +188,7 @@ void App::toggle_panel(std::optional<POINT> click) {
 
 void App::quit() {
   hide();
+  release_shortcuts();
   _tray->remove();
   DestroyWindow(_owner);
 }
@@ -250,6 +252,7 @@ void App::update_active() {
     return;
   for (const auto &update : _tracker.reset())
     handle_pointer(update);
+  release_shortcuts();
   _active_id = next;
   _battery.reset();
   status_changed();
@@ -302,7 +305,26 @@ void App::handle_pointer(const PointerUpdate &update) {
   }
 }
 
-void App::handle_swipe(const SwipeEvent &) {}
+void App::handle_swipe(const SwipeEvent &swipe) {
+  auto &held = swipe.direction > 0 ? _held_up : _held_down;
+  if (held) { // a lost release: let go first
+    send_combo(*held, false);
+    held.reset();
+  }
+  if (swipe.is_down) {
+    held = swipe.direction > 0 ? _settings.swipe_up : _settings.swipe_down;
+    if (held)
+      send_combo(*held, true);
+  }
+}
+
+void App::release_shortcuts() {
+  for (auto *held : {&_held_up, &_held_down})
+    if (*held) {
+      send_combo(**held, false);
+      held->reset();
+    }
+}
 
 void App::show(PointerEffect effect) {
   KillTimer(_owner, timer_preview);

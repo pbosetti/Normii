@@ -49,11 +49,41 @@ if(WIN32)
 
   add_executable(Normii WIN32
     src/main.cpp src/app.cpp src/tray.cpp src/panel.cpp src/nesso_input.cpp
-    src/firmware.cpp src/overlay.cpp src/normii.rc)
+    src/firmware.cpp src/overlay.cpp src/shortcuts.cpp src/capture.cpp
+    src/normii.rc)
   target_include_directories(Normii PRIVATE src)
   set_source_files_properties(src/normii.rc PROPERTIES COMPILE_DEFINITIONS
     "NORMII_VERSION_COMMA=${_ver_comma},0;NORMII_VERSION_STR=\"${NORMII_VERSION}\"")
   target_link_options(Normii PRIVATE /MANIFEST:NO)
   target_link_libraries(Normii PRIVATE core user32 gdi32 shell32 comctl32
-    magnification hid setupapi dwmapi shcore advapi32 ole32)
+    d3d11 dxgi hid setupapi dwmapi shcore advapi32 ole32)
+
+  # Nesso firmware: nesso.bin and espflash.exe next to Normii.exe, as build.sh
+  # does for the Mac app. Pass -DESPFLASH=<path> when espflash is not on PATH.
+  find_program(ARDUINO_CLI arduino-cli)
+  find_program(ESPFLASH espflash)
+  if(ARDUINO_CLI AND ESPFLASH)
+    set(_sketch ${CMAKE_CURRENT_SOURCE_DIR}/../NessoFirmware)
+    file(GLOB _sketch_files CONFIGURE_DEPENDS
+      ${_sketch}/*.ino ${_sketch}/*.cpp ${_sketch}/*.h)
+    set(_fw_out ${CMAKE_CURRENT_BINARY_DIR}/nesso)
+    add_custom_command(
+      OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/nesso.bin
+             ${CMAKE_CURRENT_BINARY_DIR}/espflash.exe
+      COMMAND ${ARDUINO_CLI} compile --fqbn esp32:esp32:arduino_nesso_n1
+              --export-binaries --output-dir ${_fw_out} ${_sketch}
+      COMMAND ${CMAKE_COMMAND} -E copy ${_fw_out}/NessoFirmware.ino.merged.bin
+              ${CMAKE_CURRENT_BINARY_DIR}/nesso.bin
+      COMMAND ${CMAKE_COMMAND} -E copy ${ESPFLASH}
+              ${CMAKE_CURRENT_BINARY_DIR}/espflash.exe
+      DEPENDS ${_sketch_files}
+      COMMENT "Building the Nesso firmware"
+      VERBATIM)
+    add_custom_target(firmware ALL
+      DEPENDS ${CMAKE_CURRENT_BINARY_DIR}/nesso.bin
+              ${CMAKE_CURRENT_BINARY_DIR}/espflash.exe)
+  else()
+    message(STATUS "Nesso firmware not bundled: arduino-cli and espflash "
+                   "must both be found (set -DESPFLASH=<path> if needed)")
+  endif()
 endif()
