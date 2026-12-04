@@ -2,6 +2,7 @@
 
 #include <M5Unified.h>
 
+#include <climits>
 #include <cstdio>
 #include <cstring>
 
@@ -10,16 +11,16 @@
 namespace Ui {
 namespace {
 
-// Connected: backlight off soon after the last input (the screen is not needed to present).
-// Not connected: stay readable longer, to follow pairing. Either way the panel sleeps later.
+// Connected: display off soon after the last input (the screen is not needed to present).
+// Not connected: stay readable longer, to follow pairing.
 constexpr uint32_t kDarkMs = 3000, kDimMs = 30000, kOffMs = 120000, kInfoPeriodMs = 200;
 constexpr uint8_t kBrightFull = 128, kBrightDim = 12;
 // Rotation that puts the yellow key on top (portrait, confirmed) / on the left (landscape).
 constexpr int kPortraitRotation = 2, kLandscapeRotation = 3;
 
-// Dim and Dark only lower the backlight: the panel keeps its image, so waking is instant.
-// Off puts the panel to sleep (slower to wake, needs a redraw).
-enum class Power : uint8_t { Awake, Dim, Dark, Off };
+// Off is backlight off and panel asleep: the panel draws current even with the backlight off,
+// and waking it takes one command.
+enum class Power : uint8_t { Awake, Dim, Off };
 
 Power g_power = Power::Awake;
 uint32_t g_last_input = 0, g_last_info = 0;
@@ -27,6 +28,7 @@ bool g_landscape = false;
 bool g_dirty = true;
 Status g_drawn;
 char g_info_drawn[40] = "";
+int g_current_drawn = 0;
 
 const uint16_t *mode_icon(uint8_t m) {
   return m == 0 ? kIcon_laser : (m == 1 ? kIcon_magnifier : kIcon_mouse);
@@ -55,14 +57,22 @@ void draw_info(const Status &s) {
   if (s.bias_learned) std::snprintf(gyro, sizeof gyro, "calibrated");
   else std::snprintf(gyro, sizeof gyro, "%.1f dps", s.rate_dps);
   std::snprintf(buf, sizeof buf, "%s | %s", s.connected ? "connected" : "pairing...", gyro);
-  if (!std::strcmp(buf, g_info_drawn)) return;
-  std::strcpy(g_info_drawn, buf);
   auto &d = M5.Display;
-  d.fillRect(0, d.height() - 16, d.width(), 16, TFT_BLACK);
   d.setTextSize(1);
   d.setTextColor(TFT_LIGHTGREY, TFT_BLACK);
-  d.setCursor(2, d.height() - 12);
-  d.print(buf);
+  if (std::strcmp(buf, g_info_drawn)) {
+    std::strcpy(g_info_drawn, buf);
+    d.fillRect(0, d.height() - 16, d.width(), 16, TFT_BLACK);
+    d.setCursor(2, d.height() - 12);
+    d.print(buf);
+  }
+  // Top left: the measured battery current, to judge power changes.
+  if (s.current_ma != g_current_drawn) {
+    g_current_drawn = s.current_ma;
+    d.fillRect(0, 4, 48, 18, TFT_BLACK);
+    d.setCursor(2, 9);
+    if (s.current_ma) d.printf("%dmA", s.current_ma);
+  }
 }
 
 void draw_all(const Status &s) {
@@ -73,6 +83,7 @@ void draw_all(const Status &s) {
               reinterpret_cast<const lgfx::rgb565_t *>(mode_icon(s.mode)));
   draw_battery(s.battery);
   g_info_drawn[0] = 0;
+  g_current_drawn = INT_MIN;  // fillScreen erased it
   draw_info(s);
 }
 
@@ -89,31 +100,30 @@ void set_landscape(bool landscape) {
   g_dirty = true;
 }
 
-void activity(uint32_t now) {
-  g_last_input = now;
-  if (g_power == Power::Awake) return;
-  if (g_power == Power::Off) {
-    M5.Display.wakeup();
-    g_dirty = true;
-  }
-  M5.Display.setBrightness(kBrightFull);
-  g_power = Power::Awake;
-}
+void activity(uint32_t now) { g_last_input = now; }
+
+uint32_t idle_ms(uint32_t now) { return now - g_last_input; }
 
 void update(const Status &s, uint32_t now) {
   uint32_t idle = now - g_last_input;
-  if (s.connected && idle >= kDarkMs && (g_power == Power::Awake || g_power == Power::Dim)) {
-    M5.Display.setBrightness(0);
-    g_power = Power::Dark;
-  } else if (!s.connected && idle >= kDimMs && g_power == Power::Awake) {
-    M5.Display.setBrightness(kBrightDim);
-    g_power = Power::Dim;
+  Power target = s.connected ? (idle < kDarkMs ? Power::Awake : Power::Off)
+                 : idle < kDimMs ? Power::Awake
+                 : idle < kOffMs ? Power::Dim
+                                 : Power::Off;
+  if (target == Power::Off) {
+    if (g_power != Power::Off) {
+      M5.Display.setBrightness(0);
+      M5.Display.sleep();
+      g_power = Power::Off;
+    }
+    return;  // nobody sees it: no SPI traffic until activity()
   }
-  if (g_power != Power::Awake && g_power != Power::Off && idle >= kOffMs) {
-    M5.Display.sleep();
-    g_power = Power::Off;
+  if (g_power == Power::Off) {
+    // Runs after the loop sent the input's report, so waking never delays a press.
+    M5.Display.wakeup();
+    delay(5);  // ST7789: 5 ms after sleep-out before the next command
+    g_dirty = true;
   }
-  if (g_power == Power::Off) return;
 
   if (g_dirty || s.mode != g_drawn.mode || s.battery != g_drawn.battery) {
     draw_all(s);
@@ -123,6 +133,11 @@ void update(const Status &s, uint32_t now) {
     draw_info(s);
   }
   g_drawn = s;
+  // After drawing, so a woken panel never shows its stale image.
+  if (target != g_power) {
+    M5.Display.setBrightness(target == Power::Awake ? kBrightFull : kBrightDim);
+    g_power = target;
+  }
 }
 
 }  // namespace Ui

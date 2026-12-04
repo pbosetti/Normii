@@ -1,5 +1,7 @@
 // Nesso N1 BLE HID presenter for the Normii macOS app.
 #include <M5Unified.h>
+#include <driver/rtc_io.h>
+#include <esp_sleep.h>
 
 #include "gestures.h"
 #include "hid.h"
@@ -15,6 +17,13 @@ static m5::Button_Class &lateral_key() { return M5.BtnB; }
 constexpr uint8_t kUsageRight = 0x4F, kUsageLeft = 0x50;
 constexpr uint32_t kImuPeriodUs = 5000, kBatteryPeriodMs = 10000;
 constexpr uint32_t kVendorMoveMs = 10, kVendorBeatMs = 2000;
+// Deep sleep after this long without a key press or touch. Only the yellow key wakes the
+// Nesso: it boots and reconnects in a few seconds, and that press is not sent.
+constexpr uint32_t kSleepConnectedMs = 5 * 60000, kSleepAloneMs = 3 * 60000;
+constexpr uint32_t kSleepRetryMs = 60000;
+// PI4IOE5V6408 registers. E0 holds the keys (P0 yellow, P1 lateral), E1 holds VIN_DETECT (P5).
+constexpr uint8_t kRegInput = 0x0F, kRegIntMask = 0x11, kRegIntStatus = 0x13;
+constexpr uint8_t kE0KeysIntMask = 0b11111100;  // as M5Unified sets it
 
 static Mode g_mode = kLaser;
 static Mode g_pointer_mode = kLaser;  // last of Laser/Lens
@@ -28,6 +37,8 @@ static bool g_sent_pressed = false;
 static int g_zoom = 0, g_sent_zoom = 0;  // lens zoom step, only while held in lens mode
 static uint32_t g_last_vendor = 0, g_last_battery = 0, g_last_imu_us = 0;
 static int g_battery = -1;
+static int g_current_ma = 0;
+static uint32_t g_next_sleep_try = 0;
 
 static Gestures::ClickTimer g_clicks;
 static Gestures::TouchTrack g_touch;
@@ -123,9 +134,53 @@ static void handle_touch(uint32_t now) {
   }
 }
 
+static bool usb_powered() { return M5.getIOExpander(1).readRegister8(kRegInput) & (1 << 5); }
+
+// The expanders' open-drain INT lines share SYS_IRQ (GPIO3, an LP pin that can wake deep
+// sleep). Unmask only the yellow key, clear what is latched, and sleep unless the line is
+// still held low by something else (then we would wake at once). Returns only on failure.
+static void deep_sleep() {
+  auto &e0 = M5.getIOExpander(0), &e1 = M5.getIOExpander(1);
+  e0.writeRegister8(kRegIntMask, 0b11111110);
+  e1.writeRegister8(kRegIntMask, 0xFF);
+  e0.readRegister8(kRegIntStatus);
+  e1.readRegister8(kRegIntStatus);
+  if (digitalRead(SYS_IRQ) == LOW) {
+    e0.writeRegister8(kRegIntMask, kE0KeysIntMask);
+    Serial.println("sleep: SYS_IRQ held low, staying awake");
+    return;
+  }
+  Serial.println("sleep: until the yellow key");
+  Serial.flush();
+  M5.Display.setBrightness(0);
+  M5.Display.sleep();
+  M5.Imu.sleep();
+  rtc_gpio_pullup_en(static_cast<gpio_num_t>(SYS_IRQ));
+  rtc_gpio_pulldown_dis(static_cast<gpio_num_t>(SYS_IRQ));
+  esp_sleep_enable_ext1_wakeup_io(1ULL << SYS_IRQ, ESP_EXT1_WAKEUP_ANY_LOW);
+  esp_deep_sleep_start();
+}
+
 void setup() {
+  // BLE and a 200 Hz IMU loop need far less than 160 MHz; the core has no automatic light
+  // sleep (CONFIG_PM_ENABLE is off), so the clock sets the idle draw.
+  setCpuFrequencyMhz(80);
+  // The IR LED and the buzzer hang off transistors on these pins. GPIO9 is a strapping pin
+  // with a pull-up, which left the IR transistor (partly) on: drive both off.
+  for (uint8_t pin : {IR_TX_PIN, BEEP_PIN}) {
+    pinMode(pin, OUTPUT);
+    digitalWrite(pin, LOW);
+  }
+  Serial.begin(115200);
   auto cfg = M5.config();
+  cfg.output_power = false;  // Grove port power: nothing is plugged in there
   M5.begin(cfg);
+  // LoRa (SX1262) is unused: hold it in reset, ~1 mA less awake and in deep sleep (the
+  // expander keeps its outputs). M5.begin() releases it again after a wake.
+  M5.getIOExpander(0).digitalWrite(7, false);
+  pinMode(SYS_IRQ, INPUT_PULLUP);
+  Serial.printf("boot: wake cause %d, usb %d, SYS_IRQ %d\n", esp_sleep_get_wakeup_cause(),
+                usb_powered(), digitalRead(SYS_IRQ));
   Ui::begin();
   Motion::begin();
   Hid::begin();
@@ -185,6 +240,16 @@ void loop() {
     int lvl = M5.Power.getBatteryLevel();
     g_battery = (lvl >= 0 && lvl <= 100) ? lvl : -1;
     Hid::set_battery(g_battery < 0 ? 0xFF : g_battery);
+    // Only well after the last input, so the gauge's average excludes the backlight.
+    if (Ui::idle_ms(now) >= 10000) g_current_ma = M5.Power.Bq27220.getCurrent_mA();
+  }
+
+  // Not on USB: the serial port must stay up for flashing, and the battery is charging.
+  uint32_t sleep_after = connected ? kSleepConnectedMs : kSleepAloneMs;
+  if (Ui::idle_ms(now) >= sleep_after && !g_pressed && !g_mouse_buttons &&
+      int32_t(now - g_next_sleep_try) >= 0) {
+    g_next_sleep_try = now + kSleepRetryMs;
+    if (!usb_powered()) deep_sleep();
   }
 
   Ui::Status s;
@@ -193,6 +258,7 @@ void loop() {
   s.connected = connected;
   s.bias_learned = Motion::bias_learned();
   s.rate_dps = Motion::rate_dps();
+  s.current_ma = g_current_ma;
   Ui::update(s, now);
 
   // Sleep until the next IMU tick instead of spinning: the loop polls keys and touch over

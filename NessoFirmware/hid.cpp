@@ -1,5 +1,6 @@
 #include "hid.h"
 
+#include <Arduino.h>
 #include <NimBLEDevice.h>
 #include <NimBLEHIDDevice.h>
 
@@ -39,7 +40,23 @@ const uint8_t kReportMap[] = {
 // clang-format on
 
 class ServerCallbacks : public NimBLEServerCallbacks {
-  void onConnect(NimBLEServer *, NimBLEConnInfo &) override { _connected = true; }
+  void onConnect(NimBLEServer *, NimBLEConnInfo &info) override {
+    _connected = true;
+    log_params(info);
+  }
+  // After bonding, when the host has settled its own parameters: ask for peripheral latency,
+  // so with nothing to send the radio may skip up to 30 connection events (reports still go
+  // out at the next one). 15 ms interval, 4 s timeout: within Apple's accessory guidelines
+  // (latency <= 30, interval * (latency + 1) <= 2 s).
+  void onAuthenticationComplete(NimBLEConnInfo &info) override {
+    NimBLEDevice::getServer()->updateConnParams(info.getConnHandle(), 12, 12, 30, 400);
+  }
+  void onConnParamsUpdate(NimBLEConnInfo &info) override { log_params(info); }
+  static void log_params(NimBLEConnInfo &info) {
+    Serial.printf("ble: interval %.2f ms, latency %u, timeout %u ms\n",
+                  info.getConnInterval() * 1.25, info.getConnLatency(),
+                  info.getConnTimeout() * 10);
+  }
   void onDisconnect(NimBLEServer *, NimBLEConnInfo &, int) override {
     _connected = false;
   }
