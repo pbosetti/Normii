@@ -4,6 +4,10 @@
 namespace Motion {
 
 void begin();
+// Powers the IMU up or down (it starts down). From down to the first valid gyro sample
+// takes 37 ms (measured); update() ignores the IMU until then.
+void set_active(bool on);
+bool active();
 // Call at ~200 Hz. Reads the IMU, updates the filter, accumulates counts.
 void update();
 // Pops accumulated pointer counts (remainders stay for the next call).

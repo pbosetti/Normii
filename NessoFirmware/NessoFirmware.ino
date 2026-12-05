@@ -15,15 +15,19 @@ static m5::Button_Class &yellow_key() { return M5.BtnA; }
 static m5::Button_Class &lateral_key() { return M5.BtnB; }
 
 constexpr uint8_t kUsageRight = 0x4F, kUsageLeft = 0x50;
-constexpr uint32_t kImuPeriodUs = 5000, kBatteryPeriodMs = 10000;
+constexpr uint32_t kImuPeriodUs = 5000, kIdleLoopMs = 20, kBatteryPeriodMs = 10000;
 constexpr uint32_t kVendorMoveMs = 10, kVendorBeatMs = 2000;
-// Deep sleep after this long without a key press or touch. Only the yellow key wakes the
+// Deep sleep after this long without a key press or touch. Only the two keys wake the
 // Nesso: it boots and reconnects in a few seconds, and that press is not sent.
 constexpr uint32_t kSleepConnectedMs = 5 * 60000, kSleepAloneMs = 3 * 60000;
 constexpr uint32_t kSleepRetryMs = 60000;
+// Internal I2C bus.
+constexpr uint8_t kAddrE0 = 0x43, kAddrE1 = 0x44, kAddrTouch = 0x38;
 // PI4IOE5V6408 registers. E0 holds the keys (P0 yellow, P1 lateral), E1 holds VIN_DETECT (P5).
 constexpr uint8_t kRegInput = 0x0F, kRegIntMask = 0x11, kRegIntStatus = 0x13;
 constexpr uint8_t kE0KeysIntMask = 0b11111100;  // as M5Unified sets it
+// FT6336U power mode register.
+constexpr uint8_t kTouchPowerReg = 0xA5, kTouchHibernate = 0x03;
 
 static Mode g_mode = kLaser;
 static Mode g_pointer_mode = kLaser;  // last of Laser/Lens
@@ -136,25 +140,37 @@ static void handle_touch(uint32_t now) {
 
 static bool usb_powered() { return M5.getIOExpander(1).readRegister8(kRegInput) & (1 << 5); }
 
+// The touch controller's INT is on SYS_IRQ too. deep_sleep() hibernates it so a touch cannot
+// wake the Nesso; a low pulse on INT wakes it. The line is open drain (the expanders pull it
+// low through the touch's INT), so driving it low is harmless when the touch is awake.
+static void wake_touch() {
+  pinMode(SYS_IRQ, OUTPUT);
+  digitalWrite(SYS_IRQ, LOW);
+  delay(1);
+  pinMode(SYS_IRQ, INPUT_PULLUP);
+}
+
 // The expanders' open-drain INT lines share SYS_IRQ (GPIO3, an LP pin that can wake deep
-// sleep). Unmask only the yellow key, clear what is latched, and sleep unless the line is
-// still held low by something else (then we would wake at once). Returns only on failure.
+// sleep) with the touch controller. Hibernate the touch, unmask only the two keys, clear
+// what is latched, and sleep unless the line is still held low (then we would wake at once).
+// Returns only on failure.
 static void deep_sleep() {
   auto &e0 = M5.getIOExpander(0), &e1 = M5.getIOExpander(1);
-  e0.writeRegister8(kRegIntMask, 0b11111110);
+  M5.In_I2C.writeRegister8(kAddrTouch, kTouchPowerReg, kTouchHibernate, 400000);
+  Motion::set_active(false);  // already off unless yellow is held; M5.begin() reloads it
+  e0.writeRegister8(kRegIntMask, kE0KeysIntMask);
   e1.writeRegister8(kRegIntMask, 0xFF);
   e0.readRegister8(kRegIntStatus);
   e1.readRegister8(kRegIntStatus);
   if (digitalRead(SYS_IRQ) == LOW) {
-    e0.writeRegister8(kRegIntMask, kE0KeysIntMask);
+    wake_touch();
     Serial.println("sleep: SYS_IRQ held low, staying awake");
     return;
   }
-  Serial.println("sleep: until the yellow key");
+  Serial.println("sleep: until a key");
   Serial.flush();
   M5.Display.setBrightness(0);
   M5.Display.sleep();
-  M5.Imu.sleep();
   rtc_gpio_pullup_en(static_cast<gpio_num_t>(SYS_IRQ));
   rtc_gpio_pulldown_dis(static_cast<gpio_num_t>(SYS_IRQ));
   esp_sleep_enable_ext1_wakeup_io(1ULL << SYS_IRQ, ESP_EXT1_WAKEUP_ANY_LOW);
@@ -165,13 +181,20 @@ void setup() {
   // BLE and a 200 Hz IMU loop need far less than 160 MHz; the core has no automatic light
   // sleep (CONFIG_PM_ENABLE is off), so the clock sets the idle draw.
   setCpuFrequencyMhz(80);
-  // The IR LED and the buzzer hang off transistors on these pins. GPIO9 is a strapping pin
-  // with a pull-up, which left the IR transistor (partly) on: drive both off.
+  // The IR LED and the buzzer hang off transistors on these pins: drive them off rather
+  // than leave them floating (GPIO9 is a strapping pin with a pull-up).
   for (uint8_t pin : {IR_TX_PIN, BEEP_PIN}) {
     pinMode(pin, OUTPUT);
     digitalWrite(pin, LOW);
   }
   Serial.begin(115200);
+  auto cause = esp_sleep_get_wakeup_cause();
+  // The waking key press stays latched in E0's interrupt status, holding SYS_IRQ low: clear
+  // it so that wake_touch() gives the touch a clean pulse.
+  M5.In_I2C.begin(I2C_NUM_0, SDA, SCL);
+  for (uint8_t addr : {kAddrE0, kAddrE1}) M5.In_I2C.readRegister8(addr, kRegIntStatus, 100000);
+  M5.In_I2C.release();
+  wake_touch();  // so that M5.begin() finds it
   auto cfg = M5.config();
   cfg.output_power = false;  // Grove port power: nothing is plugged in there
   M5.begin(cfg);
@@ -179,11 +202,16 @@ void setup() {
   // expander keeps its outputs). M5.begin() releases it again after a wake.
   M5.getIOExpander(0).digitalWrite(7, false);
   pinMode(SYS_IRQ, INPUT_PULLUP);
-  Serial.printf("boot: wake cause %d, usb %d, SYS_IRQ %d\n", esp_sleep_get_wakeup_cause(),
-                usb_powered(), digitalRead(SYS_IRQ));
   Ui::begin();
   Motion::begin();
   Hid::begin();
+  // The press that woke us is not input: the lateral key would switch to mouse mode.
+  if (cause == ESP_SLEEP_WAKEUP_EXT1) {
+    for (uint32_t t0 = millis(); millis() - t0 < 5000; delay(10)) {
+      M5.update();
+      if (!yellow_key().isPressed() && !lateral_key().isPressed()) break;
+    }
+  }
   g_last_imu_us = micros();
 }
 
@@ -229,6 +257,9 @@ void loop() {
     }
     if (!g_pressed) Motion::clear_counts();
   }
+  // The IMU only serves the yellow key in a pointer mode. Its 37 ms start-up fits inside
+  // the 100 ms before a press counts as a hold, so powering it on key-down costs no delay.
+  Motion::set_active(g_mode != kMouse && yellow);
   // Transient: every hold starts from the Mac's zoom setting (step 0).
   g_zoom = g_mode == kLens && g_pressed ? Motion::zoom_step(g_zoom) : 0;
 
@@ -261,9 +292,14 @@ void loop() {
   s.current_ma = g_current_ma;
   Ui::update(s, now);
 
-  // Sleep until the next IMU tick instead of spinning: the loop polls keys and touch over
-  // I2C, so running it every 1 ms kept the CPU busy for nothing.
-  uint32_t since = micros() - g_last_imu_us;
-  uint32_t wait_ms = since < kImuPeriodUs ? (kImuPeriodUs - since) / 1000 : 0;
-  delay(wait_ms ? wait_ms : 1);
+  // Sleep until the next tick instead of spinning: the loop polls keys and touch over I2C.
+  // 200 Hz while the IMU runs or a finger is down, 50 Hz otherwise.
+  if (Motion::active() || g_touch.active) {
+    uint32_t since = micros() - g_last_imu_us;
+    uint32_t wait_ms = since < kImuPeriodUs ? (kImuPeriodUs - since) / 1000 : 0;
+    delay(wait_ms ? wait_ms : 1);
+  } else {
+    g_last_imu_us = micros();  // IMU ticks restart from here, without a catch-up burst
+    delay(kIdleLoopMs);
+  }
 }

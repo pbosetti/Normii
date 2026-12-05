@@ -1,6 +1,6 @@
 # Low-power firmware build (plan, deferred)
 
-Status: **deferred** (2026-12-04). Nothing here is implemented yet. This file collects what was measured and what the work involves, so it can be picked up later.
+Status: **deferred** (2026-12-04). Nothing here that needs the custom core is implemented yet. This file collects what was measured and what the work involves, so it can be picked up later.
 
 ## Problem
 
@@ -12,8 +12,10 @@ The firmware already does what it can with the stock core:
 - Grove power off.
 - IR LED and buzzer pins driven low.
 - LoRa chip held in reset.
+- IMU (BMI270) suspended unless the yellow key is held in Laser or Lens mode.
+- Loop at 50 Hz instead of 200 Hz while nothing is held or touched.
 - Bluetooth slave latency of 22 requested from the Mac.
-- Deep sleep after a period without input, on battery only; the yellow key wakes it.
+- Deep sleep after a period without input, on battery only. The touch is put in hibernate first, so only the two keys wake it.
 
 ## Measurements
 
@@ -26,12 +28,16 @@ Measured on 2026-12-04 with the probe in the appendix. Conditions:
 |---|---|---|
 | Normal firmware loop (200 Hz I2C polling), BLE connected | -44 | |
 | Idle (`delay(50)`, heartbeat every 2 s), BLE connected | -43 | 1 for polling |
-| + IMU suspended, touch (FT6336U) in hibernate | -42 | 1 |
+| + touch (FT6336U) in hibernate | -42 | 1 |
 | + LoRa (SX1262) held in reset | -41 | 1 (now in the firmware) |
 | BLE disconnected, not advertising, controller still on | -41 | **0** |
 | `NimBLEDevice::deinit`: controller off, 80 MHz | -19 | **22 for the controller** |
 | Same, 160 MHz | -22 | |
 | Same, 40 MHz | -14 | |
+
+The probe also called `M5.Imu.sleep()` at the touch stage, but that is a no-op: M5Unified's BMI270 driver has no sleep, so the 1 mA is the touch alone. The firmware now suspends the IMU itself (`PWR_CTRL` 0x7D = 0, then `PWR_CONF` 0x7C = 1); that saving was not measured.
+
+**Deep sleep** (2026-12-05, after the changes above): over 16 h asleep, the gauge's remaining capacity (0x10) fell by 2 mAh, from 2867 to 2865 mAh. That is about 0.1 mA, near the gauge's 1 mAh resolution. Before, the touch and the IMU kept running through deep sleep.
 
 What the table shows:
 - **The radio costs 22 mA just by being enabled.** The link itself costs nothing measurable.
@@ -99,11 +105,9 @@ To evaluate during step 1:
    - Call `esp_pm_configure({max 80, min 80, light_sleep_enable = true})`.
    - Keep min = max at first. LovyanGFX (M5GFX's SPI, M5Unified's I2C) programs bus timing from the APB clock and takes no PM locks, so changing the frequency at runtime could break transfers. Try min 40 later.
    - If the call fails, fall back to `setCpuFrequencyMhz(80)` as today.
-2. **Idle loop.** The 200 Hz loop (`delay()` to the next 5 ms IMU tick) wakes the CPU too often to gain much from light sleep.
-   - While nothing is held or touched and the display is off, skip `Motion::update()`.
-   - Wait on SYS_IRQ (GPIO3, which carries the expander and touch interrupts) with a 2 s timeout for the heartbeat: `gpio_wakeup_enable(GPIO3, GPIO_INTR_LOW_LEVEL)` plus `esp_sleep_enable_gpio_wakeup()`. A 50 ms poll is a fallback.
-   - Return to 200 Hz on any key or touch.
-   - Check what pausing the IMU does to gyro bias learning (`Motion::bias_learned`, `motion_math.h`).
+2. **Idle loop.** Partly done on the stock core: while nothing is held or touched, the IMU is suspended and the loop polls every 20 ms (`kIdleLoopMs`) instead of 5 ms. The gyro bias is kept in RTC memory and learned only while the IMU runs. If 50 wakes a second still cost too much in light sleep:
+   - Wait on SYS_IRQ (GPIO3, which carries the expander and touch interrupts) with a 2 s timeout for the heartbeat: `gpio_wakeup_enable(GPIO3, GPIO_INTR_LOW_LEVEL)` plus `esp_sleep_enable_gpio_wakeup()`.
+   - Return to the fast loop on any key or touch.
 3. **Driver safety.** Light sleep starts only from the idle task. A LovyanGFX transfer that busy-waits is safe; one that yields partway is not.
    - Check the LGFX I2C and SPI code for yields.
    - If they yield, hold an `ESP_PM_NO_LIGHT_SLEEP` lock around `M5.update()`, `Motion::update()` and `Ui::update()`.
@@ -157,7 +161,7 @@ namespace Probe {
 
 constexpr uint32_t kSettleMs = 10000, kSampleMs = 15000;
 const char *g_names[] = {
-    "app loop, BLE",       "idle, BLE",           "+ IMU, touch off", "+ LoRa reset",
+    "app loop, BLE",       "idle, BLE",           "+ touch off",      "+ LoRa reset",
     "BLE no link, no adv", "BLE deinit, 80 MHz",  "160 MHz",          "40 MHz",
 };
 constexpr int kStages = sizeof g_names / sizeof g_names[0];
@@ -242,8 +246,7 @@ void measure() {
   M5.Display.setBrightness(0);
   M5.Display.sleep();
   run(1, idle_ble);
-  M5.Imu.sleep();
-  M5.In_I2C.writeRegister8(0x38, 0xA5, 0x03, 100000);  // FT6336U hibernate
+  M5.In_I2C.writeRegister8(0x38, 0xA5, 0x03, 100000);  // FT6336U hibernate (the firmware suspends the IMU)
   run(2, idle_ble);
   M5.getIOExpander(0).digitalWrite(7, false);  // SX1262 held in reset
   run(3, idle_ble);
