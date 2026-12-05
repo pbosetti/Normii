@@ -52,6 +52,8 @@ static void report_decodes() {
   CHECK(!parse({0x03, 0x07, 0x00, 0, 0, 0, 0, 0, 0}).has_value());
   CHECK(!parse({0x02, 0x00, 0x00, 0, 0, 0, 0, 0, 0}).has_value());
   CHECK(!parse({0x03, 0x00, 0x00, 0, 0, 0, 0, 0}).has_value());
+  CHECK((NessoReport::settings(20) == std::array<uint8_t, 5>{3, 20, 0, 0, 0}));
+  CHECK(NessoReport::settings(0)[1] == 0 && NessoReport::settings(300)[1] == 255);
 }
 
 static void hold_presses_moves_releases() {
@@ -157,6 +159,7 @@ static Settings custom() {
   s.launch_at_login = true;
   s.pointer_screen = "\\\\.\\DISPLAY2";
   s.nesso_id = "\\\\?\\HID#VID_303A&PID_1001#7&abc&0&0000";
+  s.nesso_standby = 45;
   s.swipe_up = KeyCombo{0x74, 0x3F, false, KeyCombo::ctrl | KeyCombo::shift,
                         "Ctrl+Shift+F5"};
   s.swipe_down = KeyCombo{0x26, 0x48, true, KeyCombo::ctrl | KeyCombo::win,
@@ -189,6 +192,9 @@ static void settings_tests() {
                                    "\"sensitivity\":0.01}");
   CHECK(lo.laser_size == 8 && lo.magnifier_zoom == 5 &&
         lo.magnifier_diameter == 600 && lo.sensitivity == 0.3);
+  CHECK(settings_from_json("{}").nesso_standby == 5);
+  CHECK(settings_from_json("{\"nessoStandby\":0}").nesso_standby == 0);
+  CHECK(settings_from_json("{\"nessoStandby\":999}").nesso_standby == 255);
 
   CHECK(laser_color_from_string("green") == LaserColor::green);
   CHECK(!laser_color_from_string("pink").has_value());

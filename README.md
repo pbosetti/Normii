@@ -64,7 +64,7 @@ There is no installer. To uninstall, quit Normii, turn off **Launch at login** f
 
 **The tray icon.** Windows 11 may hide a new icon under the **^** in the taskbar. Drag it onto the taskbar to keep it visible. The icon shows a dimmed link when no Nesso is connected, and the battery level when one is, as a glyph or as a percentage (*Show battery percentage*). The tooltip shows the device, mode and battery.
 
-- Left click opens the panel: device, status, laser, magnifier, speed and screen settings, swipe shortcuts, firmware, *Launch at login* and *Quit*.
+- Left click opens the panel: device, status, standby, laser, magnifier, speed and screen settings, swipe shortcuts, firmware, *Launch at login* and *Quit*.
 - Right click opens a menu with **Open** and **Quit**.
 
 **Swipe shortcuts.** Under **Button shortcuts**, click **Set…** next to *Swipe up* or *Swipe down*, then press the key or combination it should send, with Ctrl, Alt, Shift or Win if you like. Any key can be recorded, Esc included. Click **Cancel** to stop without recording, and **Clear** to remove a shortcut.

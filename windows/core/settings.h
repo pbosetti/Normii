@@ -45,6 +45,7 @@ struct Settings {
   bool launch_at_login = false; // mirrors the registry; informational
   std::string pointer_screen;   // MONITORINFOEX.szDevice (UTF-8); "" = all
   std::string nesso_id;         // device path (UTF-8); "" = first connected
+  int nesso_standby = 5;        // minutes before the Nesso sleeps; 0 = never
   std::optional<KeyCombo> swipe_up;
   std::optional<KeyCombo> swipe_down;
   bool operator==(const Settings &) const = default;
@@ -52,7 +53,7 @@ struct Settings {
 
 /// JSON keys: laserColor, laserSize, magnifierZoom, magnifierDiameter,
 /// sensitivity, showBatteryPercent, launchAtLogin, pointerScreen, nessoID,
-/// swipeUp, swipeDown (object {vk, scan, extended, mods, label} or absent/null).
+/// nessoStandby (0..255), swipeUp, swipeDown (object {vk, scan, extended, mods, label} or absent/null).
 std::string settings_to_json(const Settings &s);
 /// Never throws. Invalid JSON gives defaults; each missing or mistyped key
 /// keeps its default; numbers are clamped to the ranges above.

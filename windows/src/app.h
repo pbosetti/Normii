@@ -53,6 +53,7 @@ public:
   /// Applies `change`, saves, and refreshes whatever depends on settings.
   void update_settings(const std::function<void(Settings &)> &change);
   void select_nesso(const std::wstring &id);
+  void set_nesso_standby(int minutes);
 
   // Device state
   const NessoInput &input() const { return _input; }
@@ -82,6 +83,7 @@ private:
   void on_report(const NessoInput::Device &device,
                  std::span<const uint8_t> bytes);
   void update_active();
+  void send_nesso_settings();
   void handle_pointer(const PointerUpdate &update);
   void handle_swipe(const SwipeEvent &swipe);
   void release_shortcuts();

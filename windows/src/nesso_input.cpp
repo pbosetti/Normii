@@ -51,6 +51,31 @@ std::wstring product_name(const std::wstring &path) {
 
 } // namespace
 
+bool NessoInput::send(const std::wstring &id,
+                      std::span<const uint8_t> report) {
+  HANDLE file = CreateFileW(id.c_str(), GENERIC_WRITE,
+                            FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr,
+                            OPEN_EXISTING, 0, nullptr);
+  if (file == INVALID_HANDLE_VALUE)
+    return false;
+  // HidD_SetOutputReport wants exactly the collection's output report size.
+  bool ok = false;
+  PHIDP_PREPARSED_DATA data = nullptr;
+  if (HidD_GetPreparsedData(file, &data)) {
+    HIDP_CAPS caps{};
+    if (HidP_GetCaps(data, &caps) == HIDP_STATUS_SUCCESS &&
+        caps.OutputReportByteLength >= report.size()) {
+      std::vector<uint8_t> buffer(caps.OutputReportByteLength, 0);
+      std::copy(report.begin(), report.end(), buffer.begin());
+      ok = HidD_SetOutputReport(file, buffer.data(),
+                                static_cast<ULONG>(buffer.size())) != FALSE;
+    }
+    HidD_FreePreparsedData(data);
+  }
+  CloseHandle(file);
+  return ok;
+}
+
 bool NessoInput::start(HWND hwnd) {
   RAWINPUTDEVICE rid{};
   rid.usUsagePage = NessoReport::usage_page;

@@ -33,6 +33,10 @@ public:
   /// (the caller must still call DefWindowProc for WM_INPUT).
   bool on_message(UINT msg, WPARAM wparam, LPARAM lparam);
 
+  /// Writes an output report (report ID first) to the device at `id`.
+  /// Blocks until the Nesso acknowledges it; returns false on failure.
+  static bool send(const std::wstring &id, std::span<const uint8_t> report);
+
   const std::vector<Device> &devices() const { return _devices; }
   const Device *find(const std::wstring &id) const;
 

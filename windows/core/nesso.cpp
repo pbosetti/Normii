@@ -1,8 +1,14 @@
 #include "nesso.h"
 
+#include <algorithm>
 #include <cmath>
 
 namespace Normii {
+
+std::array<uint8_t, 5> NessoReport::settings(int standby_minutes) {
+  return {report_id, static_cast<uint8_t>(std::clamp(standby_minutes, 0, 255)),
+          0, 0, 0};
+}
 
 std::optional<NessoReport> NessoReport::parse(std::span<const uint8_t> bytes) {
   if (bytes.size() < 9 || bytes[0] != report_id || bytes[1] > 2)

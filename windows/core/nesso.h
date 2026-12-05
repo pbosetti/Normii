@@ -3,6 +3,7 @@
 // NessoTracker). Portable C++20: no platform headers.
 #pragma once
 
+#include <array>
 #include <cstdint>
 #include <optional>
 #include <span>
@@ -50,6 +51,9 @@ struct NessoReport {
 
   /// nullopt when fewer than 9 bytes, wrong report ID or unknown mode.
   static std::optional<NessoReport> parse(std::span<const uint8_t> bytes);
+  /// The settings output report (same ID): [03, standby minutes (0 never),
+  /// 0, 0, 0]. Minutes are clamped to 0..255.
+  static std::array<uint8_t, 5> settings(int standby_minutes);
   bool operator==(const NessoReport &) const = default;
 };
 

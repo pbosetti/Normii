@@ -7,6 +7,7 @@
 #include <commctrl.h>
 #include <dwmapi.h>
 
+#include <algorithm>
 #include <cmath>
 #include <format>
 #include <utility>
@@ -30,6 +31,9 @@ constexpr Slider size_slider{IDC_LASER_SIZE, IDC_LASER_SIZE_VAL, 8, 40, 1};
 constexpr Slider zoom_slider{IDC_LENS_ZOOM, IDC_LENS_ZOOM_VAL, 25, 100, 0.05};
 constexpr Slider diameter_slider{IDC_LENS_DIAMETER, IDC_LENS_DIAMETER_VAL, 15,
                                  60, 10};
+/// Standby choices in minutes, in IDC_STANDBY order; 0 means never.
+constexpr int standby_minutes[] = {0, 5, 10, 20, 45};
+
 constexpr Slider speed_slider{IDC_SPEED, IDC_SPEED_VAL, 3, 30, 0.1};
 
 std::wstring format_value(int id, double v) {
@@ -95,6 +99,12 @@ void Panel::init_controls() {
     SendMessageW(bar, TBM_SETPAGESIZE, 0, 5);
   }
   SendDlgItemMessageW(_hwnd, IDC_BATTERY, PBM_SETRANGE32, 0, 100);
+  for (int minutes : standby_minutes) {
+    std::wstring label =
+        minutes ? std::format(L"After {} min", minutes) : L"Never";
+    SendDlgItemMessageW(_hwnd, IDC_STANDBY, CB_ADDSTRING, 0,
+                        reinterpret_cast<LPARAM>(label.c_str()));
+  }
   _learner = std::make_unique<ShortcutLearner>(_hwnd, WM_PANEL_LEARNED);
   update_fonts();
 }
@@ -297,6 +307,12 @@ void Panel::refresh_settings() {
   for (int i = 0; i < swatch_count; ++i)
     InvalidateRect(GetDlgItem(_hwnd, IDC_SWATCH0 + i), nullptr, FALSE);
   fill_screens();
+  auto standby = std::ranges::find(standby_minutes, s.nesso_standby);
+  SendDlgItemMessageW(_hwnd, IDC_STANDBY, CB_SETCURSEL,
+                      standby == std::end(standby_minutes)
+                          ? WPARAM(-1)
+                          : WPARAM(standby - std::begin(standby_minutes)),
+                      0);
   show_shortcuts();
   CheckDlgButton(_hwnd, IDC_SHOW_PERCENT,
                  s.show_battery_percent ? BST_CHECKED : BST_UNCHECKED);
@@ -407,6 +423,13 @@ void Panel::command(int id, int code) {
       if (index >= 0 && size_t(index) < _screen_ids.size())
         _app.update_settings(
             [&](Settings &s) { s.pointer_screen = _screen_ids[size_t(index)]; });
+    }
+    break;
+  case IDC_STANDBY:
+    if (code == CBN_SELCHANGE) {
+      auto index = SendDlgItemMessageW(_hwnd, IDC_STANDBY, CB_GETCURSEL, 0, 0);
+      if (index >= 0 && size_t(index) < std::size(standby_minutes))
+        _app.set_nesso_standby(standby_minutes[index]);
     }
     break;
   case IDC_LASER_TRY:

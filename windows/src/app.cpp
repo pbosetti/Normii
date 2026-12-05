@@ -148,6 +148,11 @@ void App::select_nesso(const std::wstring &id) {
   update_active();
 }
 
+void App::set_nesso_standby(int minutes) {
+  update_settings([&](Settings &s) { s.nesso_standby = minutes; });
+  send_nesso_settings();
+}
+
 bool App::launch_at_login() const { return read_run_value().has_value(); }
 
 void App::set_launch_at_login(bool enabled) {
@@ -255,7 +260,18 @@ void App::update_active() {
   release_shortcuts();
   _active_id = next;
   _battery.reset();
+  send_nesso_settings();
   status_changed();
+}
+
+/// Sent on every connection too: the Nesso may have been set by another
+/// computer.
+void App::send_nesso_settings() {
+  if (_active_id.empty())
+    return;
+  auto report = NessoReport::settings(_settings.nesso_standby);
+  if (!NessoInput::send(_active_id, report))
+    OutputDebugStringW(L"Normii: Nesso settings not sent\n");
 }
 
 void App::status_changed(bool force) {
