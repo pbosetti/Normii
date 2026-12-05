@@ -3,6 +3,7 @@
 #include <Arduino.h>
 #include <NimBLEDevice.h>
 #include <NimBLEHIDDevice.h>
+#include <Preferences.h>
 
 #include <algorithm>
 #include <atomic>
@@ -32,9 +33,10 @@ const uint8_t kReportMap[] = {
   0x05, 0x01, 0x09, 0x30, 0x09, 0x31, 0x09, 0x38,
   0x15, 0x81, 0x25, 0x7F, 0x75, 0x08, 0x95, 0x03, 0x81, 0x06,
   0xC0, 0xC0,
-  // Report 3: vendor 0xFF4E, 8 bytes input
+  // Report 3: vendor 0xFF4E, 8 bytes input (state), 4 bytes output (settings from the Mac)
   0x06, 0x4E, 0xFF, 0x09, 0x01, 0xA1, 0x01, 0x85, kReportVendor,
   0x09, 0x01, 0x15, 0x00, 0x26, 0xFF, 0x00, 0x75, 0x08, 0x95, 0x08, 0x81, 0x02,
+  0x09, 0x02, 0x95, 0x04, 0x91, 0x02,
   0xC0,
 };
 // clang-format on
@@ -65,10 +67,27 @@ class ServerCallbacks : public NimBLEServerCallbacks {
   static inline std::atomic<bool> _connected{false};
 };
 
+// Settings report: [standby minutes (0 never), reserved x3]. Kept in NVS so it survives
+// deep sleep and reboots; the Mac resends it on every connection anyway.
+constexpr uint8_t kDefaultStandbyMin = 5;
+std::atomic<uint8_t> g_standby_min{kDefaultStandbyMin};
+Preferences g_prefs;
+
+class SettingsCallbacks : public NimBLECharacteristicCallbacks {
+  void onWrite(NimBLECharacteristic *c, NimBLEConnInfo &) override {
+    NimBLEAttValue v = c->getValue();
+    if (v.size() < 1 || v[0] == g_standby_min) return;
+    g_standby_min = v[0];
+    g_prefs.putUChar("standby", v[0]);
+    Serial.printf("settings: standby %u min\n", v[0]);
+  }
+};
+
 NimBLEHIDDevice *g_hid = nullptr;
 NimBLECharacteristic *g_keyboard = nullptr, *g_mouse = nullptr, *g_vendor = nullptr;
 uint8_t g_battery = 0xFF;
 ServerCallbacks g_callbacks;
+SettingsCallbacks g_settings_callbacks;
 
 bool notify(NimBLECharacteristic *c, const uint8_t *data, size_t len) {
   if (!is_connected() || !c) return false;
@@ -79,6 +98,8 @@ bool notify(NimBLECharacteristic *c, const uint8_t *data, size_t len) {
 }  // namespace
 
 void begin() {
+  g_prefs.begin("nesso");
+  g_standby_min = g_prefs.getUChar("standby", kDefaultStandbyMin);
   NimBLEDevice::init("Nesso");
   const uint8_t *mac = NimBLEDevice::getAddress().getVal();  // little-endian
   char name[16];
@@ -100,6 +121,7 @@ void begin() {
   g_keyboard = g_hid->getInputReport(kReportKeyboard);
   g_mouse = g_hid->getInputReport(kReportMouse);
   g_vendor = g_hid->getInputReport(kReportVendor);
+  g_hid->getOutputReport(kReportVendor)->setCallbacks(&g_settings_callbacks);
   g_hid->setBatteryLevel(100);
 
   NimBLEAdvertising *adv = NimBLEDevice::getAdvertising();
@@ -111,6 +133,8 @@ void begin() {
 }
 
 bool is_connected() { return ServerCallbacks::_connected; }
+
+uint8_t standby_minutes() { return g_standby_min; }
 
 void set_battery(uint8_t level) {
   g_battery = level;

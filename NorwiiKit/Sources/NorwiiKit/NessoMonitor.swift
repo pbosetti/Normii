@@ -22,6 +22,11 @@ public struct NessoReport: Equatable, Sendable {
   /// +1 swipe up, -1 swipe down, 0 none.
   public var swipe: Int
 
+  /// The settings output report (same ID): `[03, standby minutes (0 never), 0, 0, 0]`.
+  public static func settings(standbyMinutes: Int) -> [UInt8] {
+    [reportID, UInt8(clamping: standbyMinutes), 0, 0, 0]
+  }
+
   public init(
     mode: NessoMode, pressed: Bool, zoom: Int = 0, dx: Int = 0, dy: Int = 0, battery: Int? = nil,
     swipe: Int = 0
@@ -114,6 +119,9 @@ public final class NessoMonitor {
   public private(set) var devices: [Device] = []
   /// ID of the Nesso to listen to; empty means the first one found.
   public var selectedID = "" { didSet { activate() } }
+  /// Deep-sleep timeout the Nesso uses while connected; 0 means never. Sent on every
+  /// connection, since the Nesso may have been set by another Mac.
+  public var standbyMinutes = 5 { didSet { sendSettings() } }
   public private(set) var connected = false
   public private(set) var battery: Int?
   public private(set) var mode = NessoMode.laser
@@ -126,7 +134,7 @@ public final class NessoMonitor {
     kIOHIDDeviceUsagePageKey: NessoReport.usagePage
   ])
   @ObservationIgnored private var tracker = NessoTracker()
-  @ObservationIgnored private var active: IOHIDDevice?
+  @ObservationIgnored private var active: HIDInterface?
 
   public init() {}
 
@@ -138,7 +146,7 @@ public final class NessoMonitor {
     }
     link.onDetach = { [unowned self] _ in refresh() }
     link.onReport = { [unowned self] iface, bytes in
-      guard iface.device == active, let report = NessoReport(bytes) else { return }
+      guard iface === active, let report = NessoReport(bytes) else { return }
       let (pointer, buttons) = tracker.report(report)
       if let level = report.battery, level != battery { battery = level }
       if tracker.mode != mode { mode = tracker.mode }
@@ -157,11 +165,20 @@ public final class NessoMonitor {
     let ifaces = link.interfaces
     let chosen =
       ifaces.first { Self.id(of: $0) == selectedID } ?? (selectedID.isEmpty ? ifaces.first : nil)
-    guard chosen?.device != active else { return }
+    guard chosen !== active else { return }
     tracker.reset().forEach { onPointer?($0) }
-    active = chosen?.device
+    active = chosen
     connected = active != nil
     battery = nil
+    sendSettings()
+  }
+
+  private func sendSettings() {
+    guard let active else { return }
+    let result = active.setReport(NessoReport.settings(standbyMinutes: standbyMinutes))
+    if result != kIOReturnSuccess {
+      NSLog("Normii: Nesso settings not sent: \(String(format: "0x%08X", result))")
+    }
   }
 
   /// The serial number (the Bluetooth address for BLE devices), else the location ID.

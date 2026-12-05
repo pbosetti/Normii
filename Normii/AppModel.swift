@@ -59,6 +59,7 @@ final class AppModel {
     nesso.onButton = { [unowned self] in if usesNesso { handle($0, isDown: $1) } }
     nesso.onPointer = { [unowned self] in if usesNesso { handle($0) } }
     nesso.selectedID = settings.nessoID
+    nesso.standbyMinutes = settings.nessoStandby
     capture.onFrame = { [unowned self] in overlay.setLensContents($0, displayID: $1) }
 
     permissions.refresh()
@@ -92,6 +93,11 @@ final class AppModel {
   func selectNesso(_ id: String) {
     settings.nessoID = id
     nesso.selectedID = id
+  }
+
+  func setNessoStandby(_ minutes: Int) {
+    settings.nessoStandby = minutes
+    nesso.standbyMinutes = minutes
   }
 
   /// Shows an effect at the cursor for a few seconds, to try settings without the clicker.

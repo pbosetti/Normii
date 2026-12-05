@@ -17,9 +17,10 @@ static m5::Button_Class &lateral_key() { return M5.BtnB; }
 constexpr uint8_t kUsageRight = 0x4F, kUsageLeft = 0x50;
 constexpr uint32_t kImuPeriodUs = 5000, kIdleLoopMs = 20, kBatteryPeriodMs = 10000;
 constexpr uint32_t kVendorMoveMs = 10, kVendorBeatMs = 2000;
-// Deep sleep after this long without a key press or touch. Only the two keys wake the
+// Deep sleep after this long without a key press or touch: Hid::standby_minutes() while
+// connected (set from the Mac), kSleepAloneMs otherwise. Only the two keys wake the
 // Nesso: it boots and reconnects in a few seconds, and that press is not sent.
-constexpr uint32_t kSleepConnectedMs = 5 * 60000, kSleepAloneMs = 3 * 60000;
+constexpr uint32_t kSleepAloneMs = 3 * 60000;
 constexpr uint32_t kSleepRetryMs = 60000;
 // Internal I2C bus.
 constexpr uint8_t kAddrE0 = 0x43, kAddrE1 = 0x44, kAddrTouch = 0x38;
@@ -276,8 +277,10 @@ void loop() {
   }
 
   // Not on USB: the serial port must stay up for flashing, and the battery is charging.
-  uint32_t sleep_after = connected ? kSleepConnectedMs : kSleepAloneMs;
-  if (Ui::idle_ms(now) >= sleep_after && !g_pressed && !g_mouse_buttons &&
+  uint32_t standby_min = Hid::standby_minutes();
+  bool may_sleep = !connected || standby_min;
+  uint32_t sleep_after = connected ? standby_min * 60000 : kSleepAloneMs;
+  if (may_sleep && Ui::idle_ms(now) >= sleep_after && !g_pressed && !g_mouse_buttons &&
       int32_t(now - g_next_sleep_try) >= 0) {
     g_next_sleep_try = now + kSleepRetryMs;
     if (!usb_powered()) deep_sleep();

@@ -39,6 +39,8 @@ final class Settings {
   var controller: Controller { didSet { save(controller.rawValue, "controller") } }
   /// ID of the Nesso to listen to; empty means the first one connected.
   var nessoID: String { didSet { save(nessoID, "nessoID") } }
+  /// Minutes of inactivity before the connected Nesso deep-sleeps; 0 means never.
+  var nessoStandby: Int { didSet { save(nessoStandby, "nessoStandby") } }
   var buttonMappings: [ButtonMapping] {
     didSet { save((try? JSONEncoder().encode(buttonMappings)) ?? Data(), "buttonMappings") }
   }
@@ -53,6 +55,7 @@ final class Settings {
       "magnifierDiameter": 300.0,
       "sensitivity": 1.0,
       "showBatteryPercent": true,
+      "nessoStandby": 5,
     ])
     laserColor = LaserColor(rawValue: defaults.string(forKey: "laserColor") ?? "") ?? .red
     laserSize = defaults.double(forKey: "laserSize")
@@ -63,6 +66,7 @@ final class Settings {
     pointerScreen = defaults.integer(forKey: "pointerScreen")
     controller = Controller(rawValue: defaults.string(forKey: "controller") ?? "") ?? .norwii
     nessoID = defaults.string(forKey: "nessoID") ?? ""
+    nessoStandby = defaults.integer(forKey: "nessoStandby")
     buttonMappings =
       defaults.data(forKey: "buttonMappings").flatMap {
         try? JSONDecoder().decode([ButtonMapping].self, from: $0)
