@@ -1,8 +1,10 @@
 #include <cassert>
 #include <cstdio>
+#include <cstring>
 
 #include "gestures.h"
 #include "motion_math.h"
+#include "ui.h"
 
 using namespace Gestures;
 using namespace MotionMath;
@@ -176,7 +178,20 @@ static void test_motion() {
   assert(x == 32767 && big.dx == 7233);
 }
 
+static void test_ascii() {
+  char out[32];
+  Ui::to_ascii("Paolo\xE2\x80\x99s MacBook", out, sizeof out);
+  assert(!std::strcmp(out, "Paolo's MacBook"));
+  Ui::to_ascii("Citt\xC3\xA0 \xF0\x9F\x98\x80!", out, sizeof out);  // à, an emoji
+  assert(!std::strcmp(out, "Citt? ?!"));
+  Ui::to_ascii("abcdef", out, 4);  // cut to fit
+  assert(!std::strcmp(out, "abc"));
+  Ui::to_ascii("x\xE2", out, sizeof out);  // a cut sequence
+  assert(!std::strcmp(out, "x?"));
+}
+
 int main() {
+  test_ascii();
   test_touch();
   test_clicks();
   test_motion();

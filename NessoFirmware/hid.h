@@ -1,4 +1,5 @@
 #pragma once
+#include <stddef.h>
 #include <stdint.h>
 
 namespace Hid {
@@ -9,6 +10,8 @@ void begin();
 bool is_connected();
 // Deep-sleep timeout while connected, as last set by the Mac; 0 means never.
 uint8_t standby_minutes();
+// Name of the connected computer (UTF-8), empty until read, shortly after connecting.
+void peer_name(char *out, size_t size);
 void set_battery(uint8_t level);  // 0..100, 0xFF unknown (ignored for the BAS)
 void send_key_tap(uint8_t usage);
 void send_mouse(uint8_t buttons, int dx, int dy);

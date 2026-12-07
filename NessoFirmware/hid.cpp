@@ -8,6 +8,8 @@
 #include <algorithm>
 #include <atomic>
 #include <cstdio>
+#include <cstring>
+#include <mutex>
 
 namespace Hid {
 namespace {
@@ -41,6 +43,23 @@ const uint8_t kReportMap[] = {
 };
 // clang-format on
 
+// Name of the connected computer: its GAP Device Name, read once the link is encrypted.
+// Written by the NimBLE host task, read by the loop.
+std::mutex g_peer_mutex;
+char g_peer_name[32] = "";
+
+int on_peer_name(uint16_t, const ble_gatt_error *error, ble_gatt_attr *attr, void *) {
+  if (error->status || !attr) return 0;  // done, or the computer has no readable name
+  char name[sizeof g_peer_name];
+  uint16_t len = 0;
+  ble_hs_mbuf_to_flat(attr->om, name, sizeof name - 1, &len);  // a longer name is cut
+  name[len] = 0;
+  Serial.printf("ble: host %s\n", name);
+  std::lock_guard<std::mutex> lock(g_peer_mutex);
+  std::strcpy(g_peer_name, name);
+  return 0;
+}
+
 class ServerCallbacks : public NimBLEServerCallbacks {
   void onConnect(NimBLEServer *, NimBLEConnInfo &info) override {
     _connected = true;
@@ -52,6 +71,9 @@ class ServerCallbacks : public NimBLEServerCallbacks {
   // (latency <= 30, interval * (latency + 1) <= 2 s).
   void onAuthenticationComplete(NimBLEConnInfo &info) override {
     NimBLEDevice::getServer()->updateConnParams(info.getConnHandle(), 12, 12, 30, 400);
+    static const NimBLEUUID kDeviceName(uint16_t(0x2A00));
+    ble_gattc_read_by_uuid(info.getConnHandle(), 1, 0xFFFF, kDeviceName.getBase(), on_peer_name,
+                           nullptr);
   }
   void onConnParamsUpdate(NimBLEConnInfo &info) override { log_params(info); }
   static void log_params(NimBLEConnInfo &info) {
@@ -61,6 +83,8 @@ class ServerCallbacks : public NimBLEServerCallbacks {
   }
   void onDisconnect(NimBLEServer *, NimBLEConnInfo &, int) override {
     _connected = false;
+    std::lock_guard<std::mutex> lock(g_peer_mutex);
+    g_peer_name[0] = 0;
   }
 
  public:
@@ -135,6 +159,11 @@ void begin() {
 bool is_connected() { return ServerCallbacks::_connected; }
 
 uint8_t standby_minutes() { return g_standby_min; }
+
+void peer_name(char *out, size_t size) {
+  std::lock_guard<std::mutex> lock(g_peer_mutex);
+  std::snprintf(out, size, "%s", g_peer_name);
+}
 
 void set_battery(uint8_t level) {
   g_battery = level;

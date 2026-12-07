@@ -133,7 +133,7 @@ The same source builds on both cores. On the stock core it behaves as before and
 
 ## Steps
 
-1. **Measurement:** done. The threshold was 10 mA idle while connected; the build draws 7 mA, so **go**. To check again: on battery and connected, 10 s or more after the last input, the screen's top-left figure is the gauge's `Current()`.
+1. **Measurement:** done. The threshold was 10 mA idle while connected; the build draws 7 mA, so **go**. To check again: on battery and connected, 10 s or more after the last input, the screen's bottom figure (in mA) is the gauge's `Current()`.
 2. **Firmware changes** above: done.
 3. **CI:** done.
    - `.github/workflows/firmware.yml` builds `NessoLowPower/` on every push that touches the firmware, and for `release.yml`, which bundles its `firmware.factory.bin` as `nesso.bin` in the DMG and the Windows zip. It caches the rebuilt libraries and `NessoLowPower/sdkconfig.defaults`, keyed on `platformio.ini`. Toolchains are prebuilt downloads; nothing builds a compiler.

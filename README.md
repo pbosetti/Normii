@@ -36,7 +36,8 @@ While the button is held, Normii holds the shortcut, and the button's own keystr
   - tap the left or right half for a left or right click;
   - the yellow key is the left button, so hold it while dragging to drag.
 - **Standby.** On battery, the Nesso goes into deep sleep after a period without a key press or touch; press either key to wake it. While connected, the period is the **Standby** setting in the Normii panel (never, 5, 10, 20 or 45 minutes; 5 by default). The Nesso remembers it across sleeps. When not connected, it sleeps after 3 minutes. On USB power it never sleeps.
-- The Nesso screen shows the mode (as an icon) and battery. To change the icons, replace `laser.png`, `magnifier.png` and `mouse.png` in `NessoFirmware/` and run `swift make_icons.swift` there.
+- The Nesso screen shows the mode (as an icon), the battery, the connection, the stand-by time that applies on battery and the connected computer's name. At start-up, and on each wake from deep sleep, it shows a splash screen with the controls and a QR code linking to this repository, until the first key press or touch (which still acts) or for 60 seconds.
+- To change the icons, replace `laser.png`, `magnifier.png` and `mouse.png` in `NessoFirmware/` and run `swift make_icons.swift` there. The splash is `splash.png`, exported from [`docs/Nesso N1.vectorcraft`](docs/Nesso%20N1.vectorcraft) at 135 × 240 pixels (1 pixel per point); the same script converts it.
 
 **Install the firmware.** Connect the Nesso with USB-C. In the Normii panel, switch the top toggle to **Nesso**, then use **Firmware → Install**. If it cannot connect to the Nesso, unplug the cable, plug it back in and try again. Releases carry the low-power firmware. A local `./build.sh` bundles a firmware only if `espflash` is installed (`cargo install espflash`, or a release binary from https://github.com/esp-rs/espflash), and builds it with the first of these it finds:
 

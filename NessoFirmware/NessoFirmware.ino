@@ -74,7 +74,7 @@ static void set_mode(Mode m) {
 
 static bool read_key(m5::Button_Class &b, uint32_t now) {
   // Only the press wakes the display: a long laser hold lets it go dark.
-  if (b.wasPressed()) Ui::activity(now);
+  if (b.wasPressed()) Ui::input(now);
   return b.isPressed();
 }
 
@@ -103,7 +103,7 @@ static void pump_vendor(uint32_t now) {
 static void handle_touch(uint32_t now) {
   auto &t = M5.Touch.getDetail();
   if (t.wasPressed()) {
-    Ui::activity(now);
+    Ui::input(now);
     g_touch.begin(t.x, t.y, now);
   } else if (t.isPressed() && g_touch.active) {
     int prev_x = g_touch.x, prev_y = g_touch.y;
@@ -322,6 +322,8 @@ void loop() {
   s.bias_learned = Motion::bias_learned();
   s.rate_dps = Motion::rate_dps();
   s.current_ma = g_current_ma;
+  s.standby_min = may_sleep ? sleep_after / 60000 : 0;
+  Hid::peer_name(s.host, sizeof s.host);
   Ui::update(s, now);
 
   // Sleep until the next tick instead of spinning: the loop polls keys and touch over I2C.
