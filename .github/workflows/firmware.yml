@@ -1,0 +1,45 @@
+name: Firmware
+
+# The low-power Nesso firmware (NessoLowPower/, see NessoFirmware/LOW_POWER_PLAN.md): built on
+# every push that touches it, and for release.yml, which bundles the image.
+on:
+  push:
+    branches: ['**']
+    paths:
+      - 'NessoFirmware/**'
+      - 'NessoLowPower/**'
+      - '.github/workflows/firmware.yml'
+  workflow_dispatch:
+  workflow_call:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'  # the platform rejects newer ones
+
+      # The first build recompiles the core's ESP-IDF libraries in place, in this package,
+      # and marks them as matching platformio.ini with the generated sdkconfig.defaults. With
+      # both restored, the build skips that step; everything else is a plain download.
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.platformio/packages/framework-arduinoespressif32-libs
+            NessoLowPower/sdkconfig.defaults
+          key: pio-${{ runner.os }}-${{ hashFiles('NessoLowPower/platformio.ini') }}
+
+      - name: Build
+        run: |
+          pip install platformio==6.2.0
+          pio run -d NessoLowPower
+          cp NessoLowPower/.pio/build/nesso/firmware.factory.bin nesso.bin
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: firmware
+          path: nesso.bin
+          if-no-files-found: error

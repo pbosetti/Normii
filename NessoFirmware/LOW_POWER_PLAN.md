@@ -1,6 +1,6 @@
-# Low-power firmware build (plan, deferred)
+# Low-power firmware build
 
-Status: **deferred** (2026-12-04). Nothing here that needs the custom core is implemented yet. This file collects what was measured and what the work involves, so it can be picked up later.
+Status: **done** (2026-12-07). [`NessoLowPower/`](../NessoLowPower/) builds it, and releases ship it. While connected and idle, the Nesso now draws about **7 mA**, down from 44 mA. This file keeps the measurements and what the build involves.
 
 ## Problem
 
@@ -55,12 +55,28 @@ CONFIG_RTC_CLK_SRC_INT_RC=y
 
 `CONFIG_FREERTOS_USE_TICKLESS_IDLE` is not in the file at all, because it depends on `CONFIG_PM_ENABLE`. None of these can be changed at runtime: `esp_pm_configure()` returns `ESP_ERR_NOT_SUPPORTED`.
 
-**Expected result** with radio sleep and light sleep enabled: 3 to 6 mA while connected and idle, so 2 days or more. This is an estimate and has not been measured. That is what step 1 below is for.
+**Expected result** with radio sleep and light sleep enabled: 3 to 6 mA while connected and idle, so 2 days or more.
+
+**Measured result** (2026-12-07, low-power build). Conditions: on battery, display off, no input, connected to macOS at a 15 ms interval with latency 22. Each figure is the mean of 60 one-second `Current()` readings, taken after 20 s of settling.
+
+| Idle loop | mA | Time in light sleep |
+|---|---|---|
+| As shipped: keys and touch polled every 20 ms | -7 | 93% |
+| Polled once a second | -5 | 98% |
+
+- **About 35 hours** idle while connected on a charge, against 5 to 6 before.
+- **No lock held the chip awake.** It light-slept about 52 times a second, staying awake about 1.3 ms each time. Bluetooth held its lock 2% of the time.
+- **The 20 ms poll costs about 2 mA.** Waking on SYS_IRQ instead (see the idle loop under Firmware changes) was not done. On battery the Nesso goes into deep sleep after the standby time anyway, so over an hour of use it would save about 2 mAh of the battery's 250.
 
 ## Measuring pitfalls
 
-- Read `Current()` (register 0x0C, the last 1 s conversion), not `AverageCurrent()` (0x14). The average lags by tens of seconds: just after unplugging USB it once showed -13 mA while settling from the charging current, which looked like a fix but wasn't.
+- Read `Current()` (register 0x0C, the last 1 s conversion), not `AverageCurrent()` (0x14). The average lags by tens of seconds:
+  - Just after unplugging USB it once showed -13 mA while settling from the charging current, which looked like a fix but wasn't.
+  - The firmware's on-screen figure used it too, and read -24 mA after a round of testing, against the 7 mA above. The screen now shows `Current()`, read only 10 s or more after the last input.
 - The gauge only measures on battery, so the serial port is unavailable during a run. The probe keeps its results in `RTC_NOINIT` memory, shows them on screen, and prints them over serial once USB is back.
+- To see what keeps the chip awake, add `CONFIG_PM_PROFILING=y` and `CONFIG_PM_LIGHT_SLEEP_CALLBACKS=y` to `custom_sdkconfig`. With them:
+  - `esp_pm_dump_locks()` reports the time spent in each power mode and how long each lock was held;
+  - the exit callback of `esp_pm_light_sleep_register_cbs()` receives the time actually slept.
 
 ## Who pays the build cost
 
@@ -71,66 +87,67 @@ End users do not compile anything. The macOS app (and later the Windows zip) bun
 
 ## Getting a core with sleep enabled
 
-Options, in the order to try them:
+**pioarduino with `custom_sdkconfig`** (the PlatformIO fork of the ESP32 platform), in [`NessoLowPower/platformio.ini`](../NessoLowPower/platformio.ini). It builds `../NessoFirmware` unchanged. On the first build it rebuilds the core's ESP-IDF libraries with the options below ("hybrid compile"). It writes them into the shared `framework-arduinoespressif32-libs` package and stamps the generated `sdkconfig.defaults` with a hash of the options. Later builds skip that step while the hash matches.
 
-1. **pioarduino with `custom_sdkconfig`** (PlatformIO fork of the ESP32 platform).
-   - It rebuilds the Arduino libraries with a changed sdkconfig ("hybrid compile"); the first build takes a while, later builds are cached.
-   - It needs only a `platformio.ini` beside the sketch: `framework = arduino`, the Nesso board, the three libraries at the versions in the README, and the options below. CI installs it with `pip install platformio`.
-   - To check:
-     - a platform release that matches core 3.3.12 / IDF v5.5.5;
-     - whether it has a board definition for `arduino_nesso_n1`, or a custom board JSON is needed.
-2. **esp32-arduino-lib-builder** with a config fragment holding the options below.
-   - Its output replaces `~/Library/Arduino15/packages/esp32/tools/esp32c6-libs/3.3.12`, so arduino-cli is used unchanged. CI caches the result, keyed on core version and fragment.
-   - It needs a full ESP-IDF install to build the libraries.
-3. **An ESP-IDF project with Arduino as a component** (`espressif/arduino-esp32` from the component registry, plus M5Unified, M5GFX and NimBLE-Arduino as components).
-   - It uses CMake and Ninja and gives the most control.
-   - It is the most migration work: a separate project layout and its own `sdkconfig.defaults`.
+What it took:
+- **Platform 55.03.313** (Arduino core 3.3.13, ESP-IDF 5.5.6), one patch release ahead of the arduino-cli build. The 3.3.12 release (55.03.312) no longer builds: its hybrid compile installs PyPI's `pioarduino` 6.2.0.post1, which its own `>=6.2.0` requirement rejects as a pre-release.
+- **The board** `arduino_nesso_n1` is in the platform. The partition table (`app3M_fat9M_16MB`, as in arduino-cli) must be given by path, because the ESP-IDF stage only looks in ESP-IDF and the project folder.
+- **Python 3.10 to 3.14**: the platform rejects 3.15.
+- **Shared libraries.** The rebuilt libraries go into a package shared by every PlatformIO project on the machine. pioarduino only checks the hash in the project's own `sdkconfig.defaults`, not what the package holds. So after building another project with other options (a diagnostic build, say), delete `NessoLowPower/sdkconfig.defaults` to force a rebuild.
+- **Build times** (measured locally): a first build is about 3½ minutes, downloads included (about 1.5 GB, 9 GB on disk). Rebuilding the libraries alone takes about 2½ minutes. With the libraries current, a build takes under 2 minutes from an empty PlatformIO folder and about 15 s otherwise.
 
-Options to set:
+Fallbacks, not needed: esp32-arduino-lib-builder (needs a full ESP-IDF install), or an ESP-IDF project with Arduino as a component (the most migration work).
+
+Options set:
 
 ```
 CONFIG_PM_ENABLE=y
 CONFIG_FREERTOS_USE_TICKLESS_IDLE=y
 CONFIG_BT_LE_SLEEP_ENABLE=y
+CONFIG_ESP_PHY_MAC_BB_PD=y
 ```
 
-To evaluate during step 1:
-- **`CONFIG_USJ_NO_AUTO_LS_ON_CONNECTION`.** Check its default: the USB console and flashing must keep working while plugged in. The alternative is to skip light sleep while `usb_powered()`.
-- **The Bluetooth sleep clock.** `BT_LE_LP_CLK_SRC_MAIN_XTAL` keeps the 40 MHz crystal running in light sleep, which is reliable but costs some current. Check the schematic for a 32 kHz crystal (probably none). Measure the internal RC option if IDF supports it on the C6.
-- **`CONFIG_PM_SLP_IRAM_OPT` and `CONFIG_PM_RTOS_IDLE_OPT`,** which make sleep entry and exit faster.
+`ESP_PHY_MAC_BB_PD` powers down the radio's MAC and baseband between events; without it the C6 Bluetooth controller refuses to build with sleep (`#error "CONFIG_MAC_BB_PD required for BLE light sleep"`).
+
+To write an option as off, use the quoted form `'# CONFIG_X is not set'`: ESP-IDF ignores `CONFIG_X=n`, and pioarduino strips the quotes.
+
+What the defaults gave:
+- **`PM_SLP_IRAM_OPT`, `PM_RTOS_IDLE_OPT`** (faster sleep entry and exit) and **`PM_POWER_DOWN_CPU_IN_LIGHT_SLEEP`** are on.
+- **`USJ_NO_AUTO_LS_ON_CONNECTION`** is off, so the firmware itself skips light sleep while `usb_powered()`.
+- **The Bluetooth sleep clock** stays `BT_LE_LP_CLK_SRC_MAIN_XTAL`: the 40 MHz crystal keeps running in light sleep. That is reliable but costs some current. The internal RC option was not tried.
+- **`PM_SLP_DISABLE_GPIO`** is on: `ESP_SLEEP_GPIO_RESET_WORKAROUND` (on by default on the C6, against a reset when an ESD pulse hits an input pin) selects it with tickless idle. It floats every pin in light sleep. The firmware exempts the pins that must keep their level with `gpio_sleep_sel_dis()`: the IR LED and buzzer drivers, and the display's SPI lines.
 
 ## Firmware changes
 
+The same source builds on both cores. On the stock core it behaves as before and prints `pm: light sleep off (stock core)` at boot.
+
 1. **Power management at start.**
-   - Call `esp_pm_configure({max 80, min 80, light_sleep_enable = true})`.
-   - Keep min = max at first. LovyanGFX (M5GFX's SPI, M5Unified's I2C) programs bus timing from the APB clock and takes no PM locks, so changing the frequency at runtime could break transfers. Try min 40 later.
-   - If the call fails, fall back to `setCpuFrequencyMhz(80)` as today.
-2. **Idle loop.** Partly done on the stock core: while nothing is held or touched, the IMU is suspended and the loop polls every 20 ms (`kIdleLoopMs`) instead of 5 ms. The gyro bias is kept in RTC memory and learned only while the IMU runs. If 50 wakes a second still cost too much in light sleep:
+   - `esp_pm_configure({max 80, min 80, light_sleep_enable = true})`. The stock core refuses it, and the firmware falls back to `setCpuFrequencyMhz(80)`.
+   - min = max: LovyanGFX (M5GFX's SPI, M5Unified's I2C) programs bus timing from the APB clock and takes no PM locks, so changing the frequency at runtime could break transfers. Try min 40 later.
+2. **Idle loop.** While nothing is held or touched, the IMU is suspended and the loop polls every 20 ms (`kIdleLoopMs`). The chip light-sleeps through that delay. The 50 wakes a second cost about 2 mA (see the measured result). To save that:
    - Wait on SYS_IRQ (GPIO3, which carries the expander and touch interrupts) with a 2 s timeout for the heartbeat: `gpio_wakeup_enable(GPIO3, GPIO_INTR_LOW_LEVEL)` plus `esp_sleep_enable_gpio_wakeup()`.
    - Return to the fast loop on any key or touch.
-3. **Driver safety.** Light sleep starts only from the idle task. A LovyanGFX transfer that busy-waits is safe; one that yields partway is not.
-   - Check the LGFX I2C and SPI code for yields.
-   - If they yield, hold an `ESP_PM_NO_LIGHT_SLEEP` lock around `M5.update()`, `Motion::update()` and `Ui::update()`.
-4. **Deep sleep:** unchanged.
+3. **Driver safety.** An `ESP_PM_NO_LIGHT_SLEEP` lock is held all the time, except during the idle loop's delay, so light sleep never splits an I2C or SPI transfer and the LGFX code needed no audit. On USB the lock stays held: light sleep would drop the serial port. `usb_powered()` counts a failed expander read as USB, so a bad read cannot start a nap, or deep sleep, while plugged in.
+4. **Pins.** The IR LED, buzzer and display SPI pins are exempted from the light-sleep isolation (see above).
+5. **Deep sleep** clears every wake-up source before arming the keys. Automatic light sleep arms a timer wake-up before each nap and leaves it armed. Without the clearing, deep sleep ended a few milliseconds later: the Nesso rebooted and reconnected at each standby instead of sleeping.
 
 ## Steps
 
-1. **Probe.** Build the appendix probe with the sleep-enabled core and add a stage with light sleep, BLE connected and the idle loop.
-   - **Go** if idle while connected is under 10 mA.
-   - **Stop** otherwise, and keep this file as the record.
-2. **Firmware changes** above, checked with both cores: on the stock core it must behave exactly as today.
-3. **CI.**
-   - `release.yml` builds the low-power `nesso.bin`, with the toolchain cached.
-   - `build.sh` uses the custom toolchain if present, otherwise stock (and says so).
-4. **Docs.**
-   - README firmware section.
-   - `docs/windows/CONTEXT.md`: the release zip gets CI's `nesso.bin`.
-5. **Hardware checks.**
-   - Idle current while connected.
-   - Latency of the first press after a long idle period (light sleep wake plus the poll).
-   - Pointer, lens, roll-to-zoom, mouse mode and swipes.
-   - Reconnect after a deep-sleep wake.
-   - Flashing and the serial console while on USB.
+1. **Measurement:** done. The threshold was 10 mA idle while connected; the build draws 7 mA, so **go**. To check again: on battery and connected, 10 s or more after the last input, the screen's top-left figure is the gauge's `Current()`.
+2. **Firmware changes** above: done.
+3. **CI:** done.
+   - `.github/workflows/firmware.yml` builds `NessoLowPower/` on every push that touches the firmware, and for `release.yml`, which bundles its `firmware.factory.bin` as `nesso.bin` in the DMG and the Windows zip. It caches the rebuilt libraries and `NessoLowPower/sdkconfig.defaults`, keyed on `platformio.ini`. Toolchains are prebuilt downloads; nothing builds a compiler.
+   - `build.sh` uses PlatformIO if present, otherwise arduino-cli (and says so).
+4. **Docs:** done (README firmware section, `docs/windows/CONTEXT.md`).
+5. **Hardware checks:**
+   - Idle current while connected: 7 mA (step 1).
+   - Pointer, lens, roll-to-zoom, mouse mode and swipes on battery: fine (2026-12-06).
+   - Flashing and the serial console while on USB: fine after battery runs, after nine replugs, and after a key wake from deep sleep followed by 3 idle minutes on USB.
+     - The link got stuck twice, on 2026-12-06 and 2026-12-07, each time at the first flash after a battery session in which the deep-sleep bug (Firmware changes, item 5) had rebooted the Nesso.
+     - The Mac still listed the port, but the Nesso's USB controller took no data and no reset. The firmware and Bluetooth kept running.
+     - Unplugging and replugging USB cleared it. Not seen since the deep-sleep fix.
+   - To do: latency of the first press after a long idle period (light-sleep wake plus the poll).
+   - Deep sleep at the standby time, and reconnect after a key wakes it: fine (2026-12-07, after the fix in Firmware changes, item 5). It reconnected 0.9 s after waking.
 
 ## Appendix: power probe
 

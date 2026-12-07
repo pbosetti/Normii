@@ -1,6 +1,8 @@
 // Nesso N1 BLE HID presenter for the Normii macOS app.
 #include <M5Unified.h>
+#include <driver/gpio.h>
 #include <driver/rtc_io.h>
+#include <esp_pm.h>
 #include <esp_sleep.h>
 
 #include "gestures.h"
@@ -23,12 +25,15 @@ constexpr uint32_t kVendorMoveMs = 10, kVendorBeatMs = 2000;
 constexpr uint32_t kSleepAloneMs = 3 * 60000;
 constexpr uint32_t kSleepRetryMs = 60000;
 // Internal I2C bus.
-constexpr uint8_t kAddrE0 = 0x43, kAddrE1 = 0x44, kAddrTouch = 0x38;
+constexpr uint8_t kAddrE0 = 0x43, kAddrE1 = 0x44, kAddrTouch = 0x38, kAddrGauge = 0x55;
 // PI4IOE5V6408 registers. E0 holds the keys (P0 yellow, P1 lateral), E1 holds VIN_DETECT (P5).
 constexpr uint8_t kRegInput = 0x0F, kRegIntMask = 0x11, kRegIntStatus = 0x13;
 constexpr uint8_t kE0KeysIntMask = 0b11111100;  // as M5Unified sets it
 // FT6336U power mode register.
 constexpr uint8_t kTouchPowerReg = 0xA5, kTouchHibernate = 0x03;
+// BQ27220 Current(): the last 1 s conversion. M5Unified reads AverageCurrent() (0x14), which
+// lags by tens of seconds.
+constexpr uint8_t kGaugeCurrentReg = 0x0C;
 
 static Mode g_mode = kLaser;
 static Mode g_pointer_mode = kLaser;  // last of Laser/Lens
@@ -44,6 +49,9 @@ static uint32_t g_last_vendor = 0, g_last_battery = 0, g_last_imu_us = 0;
 static int g_battery = -1;
 static int g_current_ma = 0;
 static uint32_t g_next_sleep_try = 0;
+// Held while loop() works, released only while it idles (end of loop()), so light sleep
+// never splits an I2C or SPI transfer. Null on the stock core, which has no power management.
+static esp_pm_lock_handle_t g_awake = nullptr;
 
 static Gestures::ClickTimer g_clicks;
 static Gestures::TouchTrack g_touch;
@@ -139,7 +147,11 @@ static void handle_touch(uint32_t now) {
   }
 }
 
-static bool usb_powered() { return M5.getIOExpander(1).readRegister8(kRegInput) & (1 << 5); }
+// A failed read counts as USB: a nap or deep sleep would drop the serial port.
+static bool usb_powered() {
+  uint8_t v;
+  return !M5.In_I2C.readRegister(kAddrE1, kRegInput, &v, 1, 400000) || (v & (1 << 5));
+}
 
 // The touch controller's INT is on SYS_IRQ too. deep_sleep() hibernates it so a touch cannot
 // wake the Nesso; a low pulse on INT wakes it. The line is open drain (the expanders pull it
@@ -174,14 +186,23 @@ static void deep_sleep() {
   M5.Display.sleep();
   rtc_gpio_pullup_en(static_cast<gpio_num_t>(SYS_IRQ));
   rtc_gpio_pulldown_dis(static_cast<gpio_num_t>(SYS_IRQ));
+  // Only the keys: light sleep leaves its timer wake-up armed, which would end this at once.
+  esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_ALL);
   esp_sleep_enable_ext1_wakeup_io(1ULL << SYS_IRQ, ESP_EXT1_WAKEUP_ANY_LOW);
   esp_deep_sleep_start();
 }
 
 void setup() {
-  // BLE and a 200 Hz IMU loop need far less than 160 MHz; the core has no automatic light
-  // sleep (CONFIG_PM_ENABLE is off), so the clock sets the idle draw.
-  setCpuFrequencyMhz(80);
+  // 80 MHz is plenty for BLE and a 200 Hz IMU loop. On a core built with power management
+  // (NessoLowPower/, see LOW_POWER_PLAN.md) the chip also light-sleeps while loop() idles,
+  // and Bluetooth sleeps between connection events. The stock core refuses esp_pm_configure().
+  esp_pm_config_t pm = {.max_freq_mhz = 80, .min_freq_mhz = 80, .light_sleep_enable = true};
+  if (esp_pm_configure(&pm) == ESP_OK) {
+    esp_pm_lock_create(ESP_PM_NO_LIGHT_SLEEP, 0, "loop", &g_awake);
+    esp_pm_lock_acquire(g_awake);
+  } else {
+    setCpuFrequencyMhz(80);
+  }
   // The IR LED and the buzzer hang off transistors on these pins: drive them off rather
   // than leave them floating (GPIO9 is a strapping pin with a pull-up).
   for (uint8_t pin : {IR_TX_PIN, BEEP_PIN}) {
@@ -189,6 +210,7 @@ void setup() {
     digitalWrite(pin, LOW);
   }
   Serial.begin(115200);
+  Serial.printf("pm: light sleep %s\n", g_awake ? "on" : "off (stock core)");
   auto cause = esp_sleep_get_wakeup_cause();
   // The waking key press stays latched in E0's interrupt status, holding SYS_IRQ low: clear
   // it so that wake_touch() gives the touch a clean pulse.
@@ -203,6 +225,10 @@ void setup() {
   // expander keeps its outputs). M5.begin() releases it again after a wake.
   M5.getIOExpander(0).digitalWrite(7, false);
   pinMode(SYS_IRQ, INPUT_PULLUP);
+  // Light sleep floats every pin (ESP-IDF's guard against an ESD reset) except these: the IR
+  // LED and the buzzer stay off, and the display's SPI lines stay driven, the panel deselected.
+  for (uint8_t pin : {IR_TX_PIN, BEEP_PIN, SCK, MOSI, LCD_RS, LCD_CS})
+    gpio_sleep_sel_dis(static_cast<gpio_num_t>(pin));
   Ui::begin();
   Motion::begin();
   Hid::begin();
@@ -272,8 +298,11 @@ void loop() {
     int lvl = M5.Power.getBatteryLevel();
     g_battery = (lvl >= 0 && lvl <= 100) ? lvl : -1;
     Hid::set_battery(g_battery < 0 ? 0xFF : g_battery);
-    // Only well after the last input, so the gauge's average excludes the backlight.
-    if (Ui::idle_ms(now) >= 10000) g_current_ma = M5.Power.Bq27220.getCurrent_mA();
+    // Only well after the last input, so the reading excludes the backlight.
+    uint8_t b[2];
+    if (Ui::idle_ms(now) >= 10000 &&
+        M5.In_I2C.readRegister(kAddrGauge, kGaugeCurrentReg, b, 2, 100000))
+      g_current_ma = int16_t(b[0] | b[1] << 8);
   }
 
   // Not on USB: the serial port must stay up for flashing, and the battery is charging.
@@ -303,6 +332,10 @@ void loop() {
     delay(wait_ms ? wait_ms : 1);
   } else {
     g_last_imu_us = micros();  // IMU ticks restart from here, without a catch-up burst
+    // Light sleep only here, and not on USB: it would drop the serial port.
+    bool nap = g_awake && !usb_powered();
+    if (nap) esp_pm_lock_release(g_awake);
     delay(kIdleLoopMs);
+    if (nap) esp_pm_lock_acquire(g_awake);
   }
 }

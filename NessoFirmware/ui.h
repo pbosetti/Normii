@@ -9,7 +9,7 @@ struct Status {
   bool connected = false;
   bool bias_learned = false;
   float rate_dps = 0;
-  int current_ma = 0;    // battery average current, <0 discharging, 0 unknown
+  int current_ma = 0;    // battery current over 1 s, <0 discharging, 0 unknown
 };
 
 void begin();

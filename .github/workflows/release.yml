@@ -8,18 +8,24 @@ permissions:
   contents: write  # to create the GitHub release
 
 jobs:
+  # The low-power Nesso image, shared by the DMG and the Windows zip.
+  firmware:
+    uses: ./.github/workflows/firmware.yml
+
   dmg:
     runs-on: macos-latest
+    needs: firmware
     steps:
       - uses: actions/checkout@v7
 
-      # Same versions the firmware was developed against.
-      - name: Install firmware toolchain
-        run: |
-          brew install arduino-cli espflash
-          arduino-cli update
-          arduino-cli core install esp32:esp32@3.3.12
-          arduino-cli lib install M5Unified@0.3.1 M5GFX@0.3.1 NimBLE-Arduino@2.6.0
+      # build.sh bundles an image it finds in Normii/Firmware, with espflash to install it.
+      - uses: actions/download-artifact@v8
+        with:
+          name: firmware
+          path: Normii/Firmware
+
+      - name: Install espflash
+        run: brew install espflash
 
       # The Apple Development identity the project signs with, in a throwaway keychain.
       # Same certificate as local builds, so macOS keeps Normii's permissions across releases.
@@ -58,8 +64,6 @@ jobs:
           cp -R "$app" dmg/
           ln -s /Applications dmg/Applications
           hdiutil create -volname Normii -srcfolder dmg -format UDZO "Normii-$GITHUB_REF_NAME.dmg"
-          # The Windows zip carries the same firmware image.
-          cp "$app/Contents/Resources/nesso.bin" nesso.bin
 
       - uses: actions/upload-artifact@v7
         with:
@@ -67,15 +71,9 @@ jobs:
           path: Normii-${{ github.ref_name }}.dmg
           if-no-files-found: error
 
-      - uses: actions/upload-artifact@v7
-        with:
-          name: firmware
-          path: nesso.bin
-          if-no-files-found: error
-
   windows:
     runs-on: windows-latest
-    needs: dmg
+    needs: firmware
     # Not bash: Git's /usr/bin/link would shadow MSVC's link.exe.
     defaults:
       run:
@@ -84,7 +82,7 @@ jobs:
       - uses: actions/checkout@v7
 
       # No arduino-cli here: the firmware target is skipped and the image
-      # built by the dmg job is bundled instead.
+      # built by the firmware job is bundled instead.
       - name: Build and test
         run: |
           # MSVC environment from Visual Studio itself (no third-party action).

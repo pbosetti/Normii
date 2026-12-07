@@ -38,11 +38,10 @@ While the button is held, Normii holds the shortcut, and the button's own keystr
 - **Standby.** On battery, the Nesso goes into deep sleep after a period without a key press or touch; press either key to wake it. While connected, the period is the **Standby** setting in the Normii panel (never, 5, 10, 20 or 45 minutes; 5 by default). The Nesso remembers it across sleeps. When not connected, it sleeps after 3 minutes. On USB power it never sleeps.
 - The Nesso screen shows the mode (as an icon) and battery. To change the icons, replace `laser.png`, `magnifier.png` and `mouse.png` in `NessoFirmware/` and run `swift make_icons.swift` there.
 
-**Install the firmware.** Connect the Nesso with USB-C. In the Normii panel, switch the top toggle to **Nesso**, then use **Firmware → Install**. The app bundles the firmware only if `arduino-cli` and `espflash` were available when you ran `./build.sh`. To build it, install:
+**Install the firmware.** Connect the Nesso with USB-C. In the Normii panel, switch the top toggle to **Nesso**, then use **Firmware → Install**. If it cannot connect to the Nesso, unplug the cable, plug it back in and try again. Releases carry the low-power firmware. A local `./build.sh` bundles a firmware only if `espflash` is installed (`cargo install espflash`, or a release binary from https://github.com/esp-rs/espflash), and builds it with the first of these it finds:
 
-- the esp32 core: `arduino-cli core install esp32:esp32`;
-- the libraries M5Unified, M5GFX and NimBLE-Arduino: `arduino-cli lib install M5Unified M5GFX NimBLE-Arduino`;
-- espflash: `cargo install espflash`, or a release binary from https://github.com/esp-rs/espflash.
+- **PlatformIO**, for the low-power firmware: `pip install platformio`, on Python 3.10 to 3.14. It builds [`NessoLowPower/`](NessoLowPower/): the same sketch on an Arduino core rebuilt with light sleep and Bluetooth sleep, which draws about 7 mA while connected and idle (see [`LOW_POWER_PLAN.md`](NessoFirmware/LOW_POWER_PLAN.md)). The first build downloads about 1.5 GB (9 GB on disk) and recompiles the core's ESP-IDF libraries, which takes a few minutes; later builds take well under a minute.
+- **arduino-cli**, for the stock-core firmware: the esp32 core (`arduino-cli core install esp32:esp32`) and the libraries (`arduino-cli lib install M5Unified M5GFX NimBLE-Arduino`). It works the same, but draws about 44 mA while connected, so a charge lasts a few hours.
 
 **Pair.** In System Settings → Bluetooth, connect to `Nesso-XXXX`. Then pick it in the Normii panel's device menu. macOS caches the device's HID layout. If a firmware update changes it, forget the device in Bluetooth settings and pair again.
 
@@ -69,7 +68,7 @@ There is no installer. To uninstall, quit Normii, turn off **Launch at login** f
 
 **Swipe shortcuts.** Under **Button shortcuts**, click **Set…** next to *Swipe up* or *Swipe down*, then press the key or combination it should send, with Ctrl, Alt, Shift or Win if you like. Any key can be recorded, Esc included. Click **Cancel** to stop without recording, and **Clear** to remove a shortcut.
 
-**Install the firmware.** Connect the Nesso with USB-C and click **Install…** under *Firmware*. A full install also erases the Nesso's pairing. When it is done, remove the Nesso in Bluetooth & devices and pair it again.
+**Install the firmware.** Connect the Nesso with USB-C and click **Install…** under *Firmware*. If it cannot connect to the Nesso, unplug the cable, plug it back in and try again. A full install also erases the Nesso's pairing. When it is done, remove the Nesso in Bluetooth & devices and pair it again.
 
 **Limits.**
 
@@ -87,7 +86,7 @@ ctest --test-dir build
 build\Normii.exe
 ```
 
-`nesso-probe.exe`, built alongside, prints every report the Nesso sends. To bundle the firmware, have `arduino-cli` (with the libraries above) and `espflash` on PATH when configuring, or pass `-DESPFLASH=<path>\espflash.exe`. `nesso.bin` and `espflash.exe` then land next to `Normii.exe`.
+`nesso-probe.exe`, built alongside, prints every report the Nesso sends. To bundle the firmware, have `arduino-cli` (with the libraries above) and `espflash` on PATH when configuring (this builds the stock-core firmware; release zips carry the low-power one), or pass `-DESPFLASH=<path>\espflash.exe`. `nesso.bin` and `espflash.exe` then land next to `Normii.exe`.
 
 ## Build
 
@@ -105,7 +104,8 @@ For **Launch at login**, copy `Normii.app` to `/Applications` first.
 
 ### Releases
 
-Pushing a tag like `v1.2.3` makes GitHub Actions build the app with the Nesso firmware,
+Pushing a tag like `v1.2.3` makes GitHub Actions build the app with the low-power Nesso firmware
+(the Firmware workflow, which also runs on every push that changes the firmware),
 package it as `Normii-v1.2.3.dmg` and attach it to a GitHub release. The same release gets
 `Normii-v1.2.3-windows.zip`, built on a Windows runner with the same firmware image. The
 tag sets the app version. CI signs with the same Apple Development certificate as local builds, so macOS

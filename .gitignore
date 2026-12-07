@@ -7,3 +7,5 @@ xcuserdata/
 DerivedData
 Normii/Firmware/
 windows/build/
+# PlatformIO converts the sketch here while it builds (NessoLowPower/).
+NessoFirmware/*.ino.cpp

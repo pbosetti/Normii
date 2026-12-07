@@ -40,7 +40,7 @@ Normii is a macOS menu-bar app for presenting with a remote. It draws a laser do
   - `pressed` is ignored in mouse mode.
   - The zoom is emitted only while pressed in lens mode, and only when it changes. The release resets it.
   - A swipe becomes a button press immediately followed by a release.
-- **Flashing.** The app flashes the full merged image (`NessoFirmware.ino.merged.bin`, 16 MB, mostly 0xFF) at `0x0` with:
+- **Flashing.** The app flashes a merged image (bootloader, partition table, OTA data and app in one file) at `0x0`. Releases carry the low-power build's `firmware.factory.bin` from `NessoLowPower/` (PlatformIO, about 1 MB); the stock arduino-cli build makes `NessoFirmware.ino.merged.bin` (16 MB, mostly 0xFF). The command:
 
   ```
   espflash write-bin --non-interactive --skip-update-check --port <port> 0x0 nesso.bin
@@ -62,7 +62,7 @@ Normii is a macOS menu-bar app for presenting with a remote. It draws a laser do
 ## Toolchain on Windows
 
 - **Required:** Visual Studio 2026 (version 18) with the *Desktop development with C++* workload. It provides MSVC, the Windows SDK, CMake and Ninja. Build from the *Developer PowerShell for VS*. You also need git, and gh for releases.
-- **Optional**, so that the CMake `firmware` target builds and bundles the firmware:
+- **Optional**, so that the CMake `firmware` target builds and bundles the firmware (the stock-core build, without light sleep; release zips carry CI's low-power image instead):
   - arduino-cli, then:
 
     ```
