@@ -313,6 +313,7 @@ void Panel::refresh_settings() {
                           ? WPARAM(-1)
                           : WPARAM(standby - std::begin(standby_minutes)),
                       0);
+  CheckDlgButton(_hwnd, IDC_FLIP, s.nesso_flip ? BST_CHECKED : BST_UNCHECKED);
   show_shortcuts();
   CheckDlgButton(_hwnd, IDC_SHOW_PERCENT,
                  s.show_battery_percent ? BST_CHECKED : BST_UNCHECKED);
@@ -431,6 +432,9 @@ void Panel::command(int id, int code) {
       if (index >= 0 && size_t(index) < std::size(standby_minutes))
         _app.set_nesso_standby(standby_minutes[index]);
     }
+    break;
+  case IDC_FLIP:
+    _app.set_nesso_flip(IsDlgButtonChecked(_hwnd, IDC_FLIP) == BST_CHECKED);
     break;
   case IDC_LASER_TRY:
     _app.preview(PointerEffect::laser);

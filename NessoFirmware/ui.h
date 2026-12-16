@@ -17,6 +17,9 @@ struct Status {
 
 void begin();
 void set_landscape(bool landscape);
+// Turns the portrait display 180 degrees (the other end of the Nesso points). Mouse mode's
+// landscape is unchanged.
+void set_flipped(bool flipped);
 // Redraws what changed; also handles the backlight and sleep timeouts.
 void update(const Status &s, uint32_t now);
 // Call on a key press, touch or connection change: the next update() wakes the display for a

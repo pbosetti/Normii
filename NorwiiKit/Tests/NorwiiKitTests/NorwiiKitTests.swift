@@ -205,6 +205,8 @@ import Testing
     #expect(NessoReport([0x03, 0x00, 0x00, 0, 0, 0, 0, 0xFF, 0])?.battery == nil)
     #expect(NessoReport([0x03, 0x07, 0x00, 0, 0, 0, 0, 0, 0]) == nil)
     #expect(NessoReport([0x02, 0x00, 0x00, 0, 0, 0, 0, 0, 0]) == nil)
+    #expect(NessoReport.settings(standbyMinutes: 300) == [0x03, 255, 0, 0, 0])
+    #expect(NessoReport.settings(standbyMinutes: 10, flipScreen: true) == [0x03, 10, 1, 0, 0])
   }
 
   @Test func holdPressesMovesAndReleases() {

@@ -52,8 +52,8 @@ struct NessoReport {
   /// nullopt when fewer than 9 bytes, wrong report ID or unknown mode.
   static std::optional<NessoReport> parse(std::span<const uint8_t> bytes);
   /// The settings output report (same ID): [03, standby minutes (0 never),
-  /// 0, 0, 0]. Minutes are clamped to 0..255.
-  static std::array<uint8_t, 5> settings(int standby_minutes);
+  /// flags (bit 0: flip screen), 0, 0]. Minutes are clamped to 0..255.
+  static std::array<uint8_t, 5> settings(int standby_minutes, bool flip = false);
   bool operator==(const NessoReport &) const = default;
 };
 

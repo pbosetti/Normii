@@ -91,19 +91,28 @@ class ServerCallbacks : public NimBLEServerCallbacks {
   static inline std::atomic<bool> _connected{false};
 };
 
-// Settings report: [standby minutes (0 never), reserved x3]. Kept in NVS so it survives
-// deep sleep and reboots; the Mac resends it on every connection anyway.
+// Settings report: [standby minutes (0 never), flags (bit 0: flip screen), reserved x2].
+// Kept in NVS so they survive deep sleep and reboots; the Mac resends them on every
+// connection anyway.
 constexpr uint8_t kDefaultStandbyMin = 5;
 std::atomic<uint8_t> g_standby_min{kDefaultStandbyMin};
+std::atomic<bool> g_flipped{false};
 Preferences g_prefs;
 
 class SettingsCallbacks : public NimBLECharacteristicCallbacks {
   void onWrite(NimBLECharacteristic *c, NimBLEConnInfo &) override {
     NimBLEAttValue v = c->getValue();
-    if (v.size() < 1 || v[0] == g_standby_min) return;
-    g_standby_min = v[0];
-    g_prefs.putUChar("standby", v[0]);
-    Serial.printf("settings: standby %u min\n", v[0]);
+    if (v.size() >= 1 && v[0] != g_standby_min) {
+      g_standby_min = v[0];
+      g_prefs.putUChar("standby", v[0]);
+      Serial.printf("settings: standby %u min\n", v[0]);
+    }
+    bool flip = v.size() >= 2 && (v[1] & 1);  // an older app sends 0
+    if (flip != g_flipped) {
+      g_flipped = flip;
+      g_prefs.putBool("flip", flip);
+      Serial.printf("settings: flip %s\n", flip ? "on" : "off");
+    }
   }
 };
 
@@ -124,6 +133,7 @@ bool notify(NimBLECharacteristic *c, const uint8_t *data, size_t len) {
 void begin() {
   g_prefs.begin("nesso");
   g_standby_min = g_prefs.getUChar("standby", kDefaultStandbyMin);
+  g_flipped = g_prefs.getBool("flip", false);
   NimBLEDevice::init("Nesso");
   const uint8_t *mac = NimBLEDevice::getAddress().getVal();  // little-endian
   char name[16];
@@ -159,6 +169,7 @@ void begin() {
 bool is_connected() { return ServerCallbacks::_connected; }
 
 uint8_t standby_minutes() { return g_standby_min; }
+bool flipped() { return g_flipped; }
 
 void peer_name(char *out, size_t size) {
   std::lock_guard<std::mutex> lock(g_peer_mutex);

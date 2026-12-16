@@ -42,6 +42,7 @@
 #define IDC_SHOW_PERCENT 1060
 #define IDC_AUTOSTART 1061
 #define IDC_QUIT 1062
+#define IDC_FLIP 1063
 
 #define IDM_OPEN 2000
 #define IDM_QUIT 2001

@@ -164,6 +164,16 @@ static void test_motion() {
   float e2 = 25 * kDegToRad;
   assert(zoom_step({-std::sin(e2), 0, std::cos(e2)}, 17) == 0);
 
+  // Flipped: the +X end points. The same gestures, made with that end, give the same output.
+  Vec3 fp = point_axis(true);
+  Rates f_tilt = project({0, 60, 0}, {0, 0, 1}, fp, kYawSign, kPitchSign);  // +X end down
+  assert(near(f_tilt.pitch, 60, 1e-3f) && near(f_tilt.yaw, 0, 1e-3f));
+  Rates f_turn = project({0, 0, -45}, {0, 0, 1}, fp, kYawSign, kPitchSign);
+  assert(near(f_turn.yaw, 45, 1e-3f) && near(f_turn.pitch, 0, 1e-3f));
+  Vec3 f_roll = {0, std::sin(60 * kDegToRad), std::cos(60 * kDegToRad)};  // rolled right
+  assert(zoom_step(f_roll, 0, fp) > 0 && zoom_step(f_roll, 0) < 0);
+  assert(zoom_step({std::sin(e), 0, std::cos(e)}, 17, fp) == 17);  // +X end 40 deg up
+
   // Remainder carry: 0.3 counts x 10 = 3, none lost.
   CountAccum acc;
   for (int i = 0; i < 10; i++) acc.add(0.3f, -0.3f);

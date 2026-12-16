@@ -153,6 +153,11 @@ void App::set_nesso_standby(int minutes) {
   send_nesso_settings();
 }
 
+void App::set_nesso_flip(bool flip) {
+  update_settings([&](Settings &s) { s.nesso_flip = flip; });
+  send_nesso_settings();
+}
+
 bool App::launch_at_login() const { return read_run_value().has_value(); }
 
 void App::set_launch_at_login(bool enabled) {
@@ -269,7 +274,8 @@ void App::update_active() {
 void App::send_nesso_settings() {
   if (_active_id.empty())
     return;
-  auto report = NessoReport::settings(_settings.nesso_standby);
+  auto report =
+      NessoReport::settings(_settings.nesso_standby, _settings.nesso_flip);
   if (!NessoInput::send(_active_id, report))
     OutputDebugStringW(L"Normii: Nesso settings not sent\n");
 }

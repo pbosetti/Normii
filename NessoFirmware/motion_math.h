@@ -64,8 +64,10 @@ struct Rates {
 };
 
 // BMI270 axes on the Nesso N1, measured: the top edge (yellow key end) is -X, the
-// screen normal +Z. Roll turns about X, tilt about Y.
+// screen normal +Z. Roll turns about X, tilt about Y. Flipped (screen turned 180 degrees
+// about its normal), the other end points: +X. Yaw, pitch and roll all follow from it.
 constexpr Vec3 kPointAxis{-1, 0, 0};
+inline Vec3 point_axis(bool flipped) { return flipped ? kPointAxis * -1.0f : kPointAxis; }
 // Gyro is right-handed: turning right is a negative rotation about "up" (+dx), and
 // tilting the top edge down a negative one about p x up (+dy, the Mac's "down").
 constexpr float kYawSign = -1, kPitchSign = -1;
@@ -78,12 +80,12 @@ constexpr int kZoomSteps = 63;
 
 // Roll is unreliable when pointing steeply up or down: outside the pitch window the
 // last step is kept, so the zoom doesn't jump.
-inline int zoom_step(Vec3 up, int last) {
+inline int zoom_step(Vec3 up, int last, Vec3 p = kPointAxis) {
   constexpr float kRadToDeg = 1 / kDegToRad;
-  float pitch = std::asin(std::clamp(dot(kPointAxis, up), -1.0f, 1.0f)) * kRadToDeg;
+  float pitch = std::asin(std::clamp(dot(p, up), -1.0f, 1.0f)) * kRadToDeg;
   if (std::fabs(pitch) > kZoomMaxPitchDeg) return last;
   // Rolling right lowers the right edge, so "up" leans toward the device's left.
-  Vec3 right = cross(kPointAxis, kScreenNormal);
+  Vec3 right = cross(p, kScreenNormal);
   float roll = std::atan2(-dot(up, right), dot(up, kScreenNormal)) * kRadToDeg;
   float s = std::clamp(
       (std::fabs(roll) - kZoomDeadDeg) / (kZoomFullDeg - kZoomDeadDeg), 0.0f, 1.0f);

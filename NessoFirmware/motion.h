@@ -17,5 +17,7 @@ bool bias_learned();
 float rate_dps();  // magnitude of bias-corrected gyro
 // Lens zoom step from the current roll (see MotionMath::zoom_step).
 int zoom_step(int last);
+// The screen is turned 180 degrees: the other end of the Nesso points.
+void set_flipped(bool flipped);
 
 }  // namespace Motion

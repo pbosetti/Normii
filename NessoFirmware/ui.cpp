@@ -18,6 +18,8 @@ constexpr uint8_t kBrightFull = 128, kBrightDim = 12;
 // The boot splash stays on, at full brightness, until the first input or this long after boot.
 constexpr uint32_t kSplashMs = 60000;
 // Rotation that puts the yellow key on top (portrait, confirmed) / on the left (landscape).
+// Flipped adds 180 degrees in portrait only: mouse mode is held the same way either way.
+// Touch coordinates follow the rotation.
 constexpr int kPortraitRotation = 2, kLandscapeRotation = 3;
 
 // Off is backlight off and panel asleep: the panel draws current even with the backlight off,
@@ -30,7 +32,7 @@ constexpr int kTopH = 36, kRowH = 18, kRows = 4;
 
 Power g_power = Power::Awake;
 uint32_t g_last_input = 0, g_last_info = 0;
-bool g_landscape = false;
+bool g_landscape = false, g_flipped = false;
 bool g_dirty = true;
 bool g_splash = true;
 Status g_drawn;
@@ -122,20 +124,35 @@ void draw_all(const Status &s) {
   draw_info(s);
 }
 
+void draw_splash() {
+  M5.Display.pushImage(0, 0, kSplashWidth, kSplashHeight,
+                       reinterpret_cast<const lgfx::rgb565_t *>(kSplash));
+}
+
+void apply_rotation() {
+  M5.Display.setRotation(g_landscape ? kLandscapeRotation
+                                     : (kPortraitRotation + (g_flipped ? 2 : 0)) % 4);
+  g_dirty = true;
+}
+
 }  // namespace
 
 void begin() {
   M5.Display.setBrightness(kBrightFull);
   M5.Display.setFont(&fonts::Font2);
   M5.Display.setRotation(kPortraitRotation);
-  M5.Display.pushImage(0, 0, kSplashWidth, kSplashHeight,
-                       reinterpret_cast<const lgfx::rgb565_t *>(kSplash));
+  draw_splash();
 }
 
 void set_landscape(bool landscape) {
   g_landscape = landscape;
-  M5.Display.setRotation(landscape ? kLandscapeRotation : kPortraitRotation);
-  g_dirty = true;
+  apply_rotation();
+}
+
+void set_flipped(bool flipped) {
+  g_flipped = flipped;
+  apply_rotation();
+  if (g_splash) draw_splash();
 }
 
 void activity(uint32_t now) { g_last_input = now; }

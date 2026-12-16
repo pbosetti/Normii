@@ -22,6 +22,7 @@ CountAccum g_counts;
 uint32_t g_last_us = 0, g_on_us = 0;
 float g_rate = 0;
 bool g_active = true;  // M5.begin() leaves the IMU running
+bool g_flipped = false;
 
 }  // namespace
 
@@ -59,7 +60,7 @@ void update() {
   }
   Vec3 w = filter_update(g_filter, gyro, accel, dt);
   g_rate = norm(w);
-  Rates r = project(w, g_filter.up, kPointAxis, kYawSign, kPitchSign);
+  Rates r = project(w, g_filter.up, point_axis(g_flipped), kYawSign, kPitchSign);
   g_counts.add(r.yaw * dt * kCountsPerDeg, r.pitch * dt * kCountsPerDeg);
 }
 
@@ -67,6 +68,9 @@ void take_counts(int16_t &dx, int16_t &dy) { g_counts.take(dx, dy); }
 void clear_counts() { g_counts.clear(); }
 bool bias_learned() { return g_filter.bias_learned; }
 float rate_dps() { return g_rate; }
-int zoom_step(int last) { return MotionMath::zoom_step(g_filter.up, last); }
+int zoom_step(int last) {
+  return MotionMath::zoom_step(g_filter.up, last, point_axis(g_flipped));
+}
+void set_flipped(bool flipped) { g_flipped = flipped; }
 
 }  // namespace Motion

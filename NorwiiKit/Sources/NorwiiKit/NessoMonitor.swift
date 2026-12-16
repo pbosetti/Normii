@@ -22,9 +22,10 @@ public struct NessoReport: Equatable, Sendable {
   /// +1 swipe up, -1 swipe down, 0 none.
   public var swipe: Int
 
-  /// The settings output report (same ID): `[03, standby minutes (0 never), 0, 0, 0]`.
-  public static func settings(standbyMinutes: Int) -> [UInt8] {
-    [reportID, UInt8(clamping: standbyMinutes), 0, 0, 0]
+  /// The settings output report (same ID):
+  /// `[03, standby minutes (0 never), flags (bit 0: flip screen), 0, 0]`.
+  public static func settings(standbyMinutes: Int, flipScreen: Bool = false) -> [UInt8] {
+    [reportID, UInt8(clamping: standbyMinutes), flipScreen ? 1 : 0, 0, 0]
   }
 
   public init(
@@ -122,6 +123,8 @@ public final class NessoMonitor {
   /// Deep-sleep timeout the Nesso uses while connected; 0 means never. Sent on every
   /// connection, since the Nesso may have been set by another Mac.
   public var standbyMinutes = 5 { didSet { sendSettings() } }
+  /// Screen turned 180 degrees on the Nesso, which then points with its other end.
+  public var flipScreen = false { didSet { sendSettings() } }
   public private(set) var connected = false
   public private(set) var battery: Int?
   public private(set) var mode = NessoMode.laser
@@ -175,7 +178,8 @@ public final class NessoMonitor {
 
   private func sendSettings() {
     guard let active else { return }
-    let result = active.setReport(NessoReport.settings(standbyMinutes: standbyMinutes))
+    let result = active.setReport(
+      NessoReport.settings(standbyMinutes: standbyMinutes, flipScreen: flipScreen))
     if result != kIOReturnSuccess {
       NSLog("Normii: Nesso settings not sent: \(String(format: "0x%08X", result))")
     }

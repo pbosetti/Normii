@@ -5,9 +5,9 @@
 
 namespace Normii {
 
-std::array<uint8_t, 5> NessoReport::settings(int standby_minutes) {
+std::array<uint8_t, 5> NessoReport::settings(int standby_minutes, bool flip) {
   return {report_id, static_cast<uint8_t>(std::clamp(standby_minutes, 0, 255)),
-          0, 0, 0};
+          static_cast<uint8_t>(flip ? 1 : 0), 0, 0};
 }
 
 std::optional<NessoReport> NessoReport::parse(std::span<const uint8_t> bytes) {

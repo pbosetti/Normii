@@ -131,6 +131,9 @@ struct StatusPanel: View {
       Text("Never").tag(0)
       ForEach([5, 10, 20, 45], id: \.self) { Text("After \($0) min").tag($0) }
     }
+    Toggle(
+      "Flip screen",
+      isOn: Binding(get: { model.settings.nessoFlip }, set: { model.setNessoFlip($0) }))
     HStack {
       Text("Pointer").frame(width: 70, alignment: .leading)
       Text("\(Int(model.position.x)), \(Int(model.position.y))")

@@ -36,6 +36,7 @@ While the button is held, Normii holds the shortcut, and the button's own keystr
   - tap the left or right half for a left or right click;
   - the yellow key is the left button, so hold it while dragging to drag.
 - **Standby.** On battery, the Nesso goes into deep sleep after a period without a key press or touch; press either key to wake it. While connected, the period is the **Standby** setting in the Normii panel (never, 5, 10, 20 or 45 minutes; 5 by default). The Nesso remembers it across sleeps. When not connected, it sleeps after 3 minutes. On USB power it never sleeps.
+- **Flip screen.** The Normii panel's **Flip screen** toggle turns the Nesso's display 180° so that you point with the USB end instead of the yellow key's end. Pointing, roll-to-zoom and the swipes follow; mouse mode keeps its usual orientation. The Nesso remembers it across sleeps.
 - The Nesso screen shows the mode (as an icon), the battery, the connection, the stand-by time that applies on battery and the connected computer's name. At start-up, and on each wake from deep sleep, it shows a splash screen with the controls and a QR code linking to this repository, until the first key press or touch (which still acts) or for 60 seconds.
 - To change the icons, replace `laser.png`, `magnifier.png` and `mouse.png` in `NessoFirmware/` and run `swift make_icons.swift` there. The splash is `splash.png`, exported from [`docs/Nesso N1.vectorcraft`](docs/Nesso%20N1.vectorcraft) at 135 × 240 pixels (1 pixel per point); the same script converts it.
 
@@ -64,7 +65,7 @@ There is no installer. To uninstall, quit Normii, turn off **Launch at login** f
 
 **The tray icon.** Windows 11 may hide a new icon under the **^** in the taskbar. Drag it onto the taskbar to keep it visible. The icon shows a dimmed link when no Nesso is connected, and the battery level when one is, as a glyph or as a percentage (*Show battery percentage*). The tooltip shows the device, mode and battery.
 
-- Left click opens the panel: device, status, standby, laser, magnifier, speed and screen settings, swipe shortcuts, firmware, *Launch at login* and *Quit*.
+- Left click opens the panel: device, status, standby, flip screen, laser, magnifier, speed and screen settings, swipe shortcuts, firmware, *Launch at login* and *Quit*.
 - Right click opens a menu with **Open** and **Quit**.
 
 **Swipe shortcuts.** Under **Button shortcuts**, click **Set…** next to *Swipe up* or *Swipe down*, then press the key or combination it should send, with Ctrl, Alt, Shift or Win if you like. Any key can be recorded, Esc included. Click **Cancel** to stop without recording, and **Clear** to remove a shortcut.

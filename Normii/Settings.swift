@@ -41,6 +41,8 @@ final class Settings {
   var nessoID: String { didSet { save(nessoID, "nessoID") } }
   /// Minutes of inactivity before the connected Nesso deep-sleeps; 0 means never.
   var nessoStandby: Int { didSet { save(nessoStandby, "nessoStandby") } }
+  /// The Nesso's screen is turned 180 degrees: it points with the USB end.
+  var nessoFlip: Bool { didSet { save(nessoFlip, "nessoFlip") } }
   var buttonMappings: [ButtonMapping] {
     didSet { save((try? JSONEncoder().encode(buttonMappings)) ?? Data(), "buttonMappings") }
   }
@@ -67,6 +69,7 @@ final class Settings {
     controller = Controller(rawValue: defaults.string(forKey: "controller") ?? "") ?? .norwii
     nessoID = defaults.string(forKey: "nessoID") ?? ""
     nessoStandby = defaults.integer(forKey: "nessoStandby")
+    nessoFlip = defaults.bool(forKey: "nessoFlip")
     buttonMappings =
       defaults.data(forKey: "buttonMappings").flatMap {
         try? JSONDecoder().decode([ButtonMapping].self, from: $0)

@@ -10,6 +10,8 @@ void begin();
 bool is_connected();
 // Deep-sleep timeout while connected, as last set by the Mac; 0 means never.
 uint8_t standby_minutes();
+// Screen flipped 180 degrees (the USB end points), as last set by the Mac.
+bool flipped();
 // Name of the connected computer (UTF-8), empty until read, shortly after connecting.
 void peer_name(char *out, size_t size);
 void set_battery(uint8_t level);  // 0..100, 0xFF unknown (ignored for the BAS)

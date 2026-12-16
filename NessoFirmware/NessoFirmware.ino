@@ -251,6 +251,14 @@ void loop() {
     Motion::update();
   }
 
+  // The setting arrives over Bluetooth, or from NVS at boot.
+  static bool flipped = false;
+  if (Hid::flipped() != flipped) {
+    flipped = Hid::flipped();
+    Ui::set_flipped(flipped);
+    Motion::set_flipped(flipped);
+  }
+
   bool connected = Hid::is_connected();
   if (connected != g_was_connected) {
     g_was_connected = connected;

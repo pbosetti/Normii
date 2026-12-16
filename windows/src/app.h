@@ -54,6 +54,8 @@ public:
   void update_settings(const std::function<void(Settings &)> &change);
   void select_nesso(const std::wstring &id);
   void set_nesso_standby(int minutes);
+  /// Turns the Nesso's screen 180°, so that it points with its USB end.
+  void set_nesso_flip(bool flip);
 
   // Device state
   const NessoInput &input() const { return _input; }

@@ -125,6 +125,7 @@ std::string settings_to_json(const Settings &s) {
             {"pointerScreen", s.pointer_screen},
             {"nessoID", s.nesso_id},
             {"nessoStandby", s.nesso_standby},
+            {"nessoFlip", s.nesso_flip},
             {"swipeUp", combo_to_json(s.swipe_up)},
             {"swipeDown", combo_to_json(s.swipe_down)}};
   return j.dump(2, ' ', false, json::error_handler_t::replace);
@@ -148,6 +149,7 @@ Settings settings_from_json(std::string_view text) {
   read_string(j, "pointerScreen", s.pointer_screen);
   read_string(j, "nessoID", s.nesso_id);
   read_int(j, "nessoStandby", s.nesso_standby, 255);
+  read_bool(j, "nessoFlip", s.nesso_flip);
   s.swipe_up = combo_from_json(j, "swipeUp");
   s.swipe_down = combo_from_json(j, "swipeDown");
   return s;
