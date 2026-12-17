@@ -1,17 +1,22 @@
 // Regenerates icons.h from the mode PNGs in this folder: scaled to kIconSize, flattened
 // on black (the panel can't blend alpha reliably) and stored as RGB565 for pushImage.
-// Also regenerates splash.h from splash.png, the boot screen: 135 x 240 (the portrait
-// display), flattened on white. Export splash.png from "docs/Nesso N1.vectorcraft" at
-// 1 px per point, so that the QR code's modules land on whole pixels.
+// Also regenerates splash.h, the boot screen (135 x 240, the portrait display), from the
+// PNGs that make_splash.py exports: splash.png, flattened on white, and help_1.png,
+// help_2.png, ..., each drawn over it and cropped to the rows any help frame uses.
 // Usage, from NessoFirmware/: swift make_icons.swift
 import AppKit
 
-// The PNG as RGB565 words, top row first (as pushImage expects), in C initializer rows.
-func rgb565(_ file: String, width: Int, height: Int, background: CGFloat) -> String {
+func cgImage(_ file: String) -> CGImage {
   guard
     let image = NSImage(contentsOfFile: file)?
       .cgImage(forProposedRect: nil, context: nil, hints: nil)
   else { fatalError("cannot read \(file)") }
+  return image
+}
+
+// The PNGs drawn in order over the background, as RGB565 words, top row first (as
+// pushImage expects).
+func rgb565(_ files: [String], width: Int, height: Int, background: CGFloat) -> [String] {
   let ctx = CGContext(
     data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
     space: CGColorSpace(name: CGColorSpace.sRGB)!,
@@ -19,16 +24,30 @@ func rgb565(_ file: String, width: Int, height: Int, background: CGFloat) -> Str
   ctx.setFillColor(CGColor(gray: background, alpha: 1))
   ctx.fill(CGRect(x: 0, y: 0, width: width, height: height))
   ctx.interpolationQuality = .high
-  ctx.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+  for file in files { ctx.draw(cgImage(file), in: CGRect(x: 0, y: 0, width: width, height: height)) }
   // Bitmap context memory is top row first.
   let px = ctx.data!.bindMemory(to: UInt8.self, capacity: width * height * 4)
-  let words = (0..<width * height).map { i -> String in
+  return (0..<width * height).map { i -> String in
     let r = UInt16(px[i * 4]), g = UInt16(px[i * 4 + 1]), b = UInt16(px[i * 4 + 2])
     return String(format: "0x%04X", (r >> 3) << 11 | (g >> 2) << 5 | b >> 3)
   }
-  return stride(from: 0, to: words.count, by: 12).map {
-    "  " + words[$0..<min($0 + 12, words.count)].joined(separator: ", ") + ","
+}
+
+// C initializer rows of 12 words.
+func lines(_ words: ArraySlice<String>, indent: String = "  ") -> String {
+  stride(from: words.startIndex, to: words.endIndex, by: 12).map {
+    indent + words[$0..<min($0 + 12, words.endIndex)].joined(separator: ", ") + ","
   }.joined(separator: "\n")
+}
+
+// For each row, top first: whether the PNG draws anything there.
+func inkRows(_ file: String, width: Int, height: Int) -> [Bool] {
+  let ctx = CGContext(
+    data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width,
+    space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.alphaOnly.rawValue)!
+  ctx.draw(cgImage(file), in: CGRect(x: 0, y: 0, width: width, height: height))
+  let a = ctx.data!.bindMemory(to: UInt8.self, capacity: width * height)
+  return (0..<height).map { y in (0..<width).contains { a[y * width + $0] > 0 } }
 }
 
 let size = 96  // fits between the battery row and the info line in landscape
@@ -41,27 +60,45 @@ var out = """
 
   """
 for name in ["laser", "magnifier", "mouse"] {
-  let rows = rgb565("\(name).png", width: size, height: size, background: 0)
-  out += "\nstatic const uint16_t kIcon_\(name)[] = {\n" + rows + "\n};\n"
+  let words = rgb565(["\(name).png"], width: size, height: size, background: 0)
+  out += "\nstatic const uint16_t kIcon_\(name)[] = {\n" + lines(words[...]) + "\n};\n"
 }
 try! out.write(toFile: "icons.h", atomically: true, encoding: .utf8)
 print("icons.h: 3 icons, \(size)x\(size) RGB565")
 
 let (w, h) = (135, 240)
-guard let splash = NSImage(contentsOfFile: "splash.png")?.representations.first,
-  splash.pixelsWide == w, splash.pixelsHigh == h
-else { fatalError("splash.png must be \(w)x\(h) pixels") }
+func checkSize(_ file: String) {
+  let image = cgImage(file)
+  if image.width != w || image.height != h { fatalError("\(file) must be \(w)x\(h) pixels") }
+}
+let helps: [String] = Array(
+  (1...).lazy.map { "help_\($0).png" }.prefix { FileManager.default.fileExists(atPath: $0) })
+if helps.isEmpty { fatalError("no help_1.png: run make_splash.py") }
+(["splash.png"] + helps).forEach(checkSize)
+let ink = helps.map { inkRows($0, width: w, height: h) }
+let used = (0..<h).filter { y in ink.contains { $0[y] } }
+let (top, rows) = (used.first!, used.last! - used.first! + 1)
+let frames = helps.map {
+  let words = rgb565(["splash.png", $0], width: w, height: h, background: 1)
+  return "  {\n" + lines(words[top * w..<(top + rows) * w], indent: "    ") + "\n  },"
+}
 let splashOut = """
-  // Generated by make_icons.swift from splash.png. Do not edit.
+  // Generated by make_icons.swift from splash.png and help_*.png. Do not edit.
   #pragma once
   #include <stdint.h>
 
   constexpr int kSplashWidth = \(w), kSplashHeight = \(h);
+  // The help band: rows kHelpTop..kHelpTop + kHelpHeight - 1, full width.
+  constexpr int kHelpTop = \(top), kHelpHeight = \(rows), kHelpFrames = \(helps.count);
 
   static const uint16_t kSplash[] = {
-  \(rgb565("splash.png", width: w, height: h, background: 1))
+  \(lines(rgb565(["splash.png"], width: w, height: h, background: 1)[...]))
+  };
+
+  static const uint16_t kHelp[kHelpFrames][kSplashWidth * kHelpHeight] = {
+  \(frames.joined(separator: "\n"))
   };
 
   """
 try! splashOut.write(toFile: "splash.h", atomically: true, encoding: .utf8)
-print("splash.h: \(w)x\(h) RGB565")
+print("splash.h: \(w)x\(h) background, \(helps.count) help frames of rows \(top)..<\(top + rows)")

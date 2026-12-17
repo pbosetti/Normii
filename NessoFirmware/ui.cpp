@@ -16,7 +16,8 @@ namespace {
 constexpr uint32_t kDarkMs = 3000, kDimMs = 30000, kOffMs = 120000, kInfoPeriodMs = 200;
 constexpr uint8_t kBrightFull = 128, kBrightDim = 12;
 // The boot splash stays on, at full brightness, until the first input or this long after boot.
-constexpr uint32_t kSplashMs = 60000;
+// Its help band cycles through the kHelp frames, one every kHelpFrameMs.
+constexpr uint32_t kSplashMs = 60000, kHelpFrameMs = 2000;
 // Rotation that puts the yellow key on top (portrait, confirmed) / on the left (landscape).
 // Flipped adds 180 degrees in portrait only: mouse mode is held the same way either way.
 // Touch coordinates follow the rotation.
@@ -35,6 +36,7 @@ uint32_t g_last_input = 0, g_last_info = 0;
 bool g_landscape = false, g_flipped = false;
 bool g_dirty = true;
 bool g_splash = true;
+int g_help_frame = -1;  // the frame shown, -1 none
 Status g_drawn;
 char g_rows_drawn[kRows][80];
 
@@ -124,9 +126,16 @@ void draw_all(const Status &s) {
   draw_info(s);
 }
 
-void draw_splash() {
+void draw_help(int frame) {
+  g_help_frame = frame;
+  M5.Display.pushImage(0, kHelpTop, kSplashWidth, kHelpHeight,
+                       reinterpret_cast<const lgfx::rgb565_t *>(kHelp[frame]));
+}
+
+void draw_splash(uint32_t now) {
   M5.Display.pushImage(0, 0, kSplashWidth, kSplashHeight,
                        reinterpret_cast<const lgfx::rgb565_t *>(kSplash));
+  draw_help(now / kHelpFrameMs % kHelpFrames);
 }
 
 void apply_rotation() {
@@ -141,7 +150,7 @@ void begin() {
   M5.Display.setBrightness(kBrightFull);
   M5.Display.setFont(&fonts::Font2);
   M5.Display.setRotation(kPortraitRotation);
-  draw_splash();
+  draw_splash(millis());
 }
 
 void set_landscape(bool landscape) {
@@ -152,7 +161,7 @@ void set_landscape(bool landscape) {
 void set_flipped(bool flipped) {
   g_flipped = flipped;
   apply_rotation();
-  if (g_splash) draw_splash();
+  if (g_splash) draw_splash(millis());
 }
 
 void activity(uint32_t now) { g_last_input = now; }
@@ -169,7 +178,11 @@ uint32_t idle_ms(uint32_t now) { return now - g_last_input; }
 
 void update(const Status &s, uint32_t now) {
   if (g_splash) {
-    if (now < kSplashMs) return;
+    if (now < kSplashMs) {
+      int frame = now / kHelpFrameMs % kHelpFrames;
+      if (frame != g_help_frame) draw_help(frame);  // only the band: about 3 ms
+      return;
+    }
     g_splash = false;
     g_dirty = true;
   }
