@@ -207,6 +207,12 @@ import Testing
     #expect(NessoReport([0x02, 0x00, 0x00, 0, 0, 0, 0, 0, 0]) == nil)
     #expect(NessoReport.settings(standbyMinutes: 300) == [0x03, 255, 0, 0, 0])
     #expect(NessoReport.settings(standbyMinutes: 10, flipScreen: true) == [0x03, 10, 1, 0, 0])
+    #expect(NessoReport.version([0x03, 0, 6, 1]) == [0, 6, 1])
+    #expect(NessoReport.version([0x03, 0, 6]) == nil && NessoReport.version(nil) == nil)
+    #expect(NessoReport.isCompatible(firmware: [0, 6, 9], app: "0.6.1"))
+    #expect(!NessoReport.isCompatible(firmware: [0, 5, 1], app: "0.6.1"))
+    #expect(!NessoReport.isCompatible(firmware: [1, 6, 1], app: "0.6.1"))
+    #expect(!NessoReport.isCompatible(firmware: [0, 6, 1], app: "garbage"))
   }
 
   @Test func holdPressesMovesAndReleases() {

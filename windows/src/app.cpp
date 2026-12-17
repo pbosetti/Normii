@@ -224,6 +224,10 @@ void App::on_report(const NessoInput::Device &device,
   NessoMode mode_before = _tracker.mode();
   auto output = _tracker.report(*report);
   bool changed = _tracker.mode() != mode_before;
+  if (!_firmware_version && _version_tries < 2) { // the link is up now
+    read_firmware_version();
+    changed = changed || _firmware_version.has_value();
+  }
   if (report->battery && report->battery != _battery) {
     _battery = report->battery;
     changed = true;
@@ -265,8 +269,19 @@ void App::update_active() {
   release_shortcuts();
   _active_id = next;
   _battery.reset();
+  _firmware_version.reset();
+  _version_tries = 0;
+  read_firmware_version();
   send_nesso_settings();
   status_changed();
+}
+
+void App::read_firmware_version() {
+  if (_active_id.empty())
+    return;
+  ++_version_tries;
+  auto bytes = NessoInput::get_feature(_active_id, NessoReport::report_id);
+  _firmware_version = NessoReport::version(bytes);
 }
 
 /// Sent on every connection too: the Nesso may have been set by another

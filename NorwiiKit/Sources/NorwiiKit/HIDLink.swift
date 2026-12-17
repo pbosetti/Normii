@@ -84,6 +84,19 @@ public final class HIDInterface {
     isSeized = false
   }
 
+  /// Reads a report of `size` bytes after the ID; the result starts with the report ID,
+  /// whether or not the stack returns it. nil on failure.
+  public func getReport(_ reportID: UInt8, size: Int, type: IOHIDReportType = kIOHIDReportTypeFeature)
+    -> [UInt8]?
+  {
+    var buffer = [UInt8](repeating: 0, count: size + 1)
+    var length = CFIndex(buffer.count)
+    guard IOHIDDeviceGetReport(device, type, CFIndex(reportID), &buffer, &length) == kIOReturnSuccess
+    else { return nil }
+    let bytes = Array(buffer.prefix(length))
+    return bytes.count == size ? [reportID] + bytes : bytes
+  }
+
   /// Sends a report whose first byte is the report ID.
   @discardableResult
   public func setReport(_ bytes: [UInt8], type: IOHIDReportType = kIOHIDReportTypeOutput)

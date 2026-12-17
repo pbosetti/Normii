@@ -28,6 +28,18 @@ public struct NessoReport: Equatable, Sendable {
     [reportID, UInt8(clamping: standbyMinutes), flipScreen ? 1 : 0, 0, 0]
   }
 
+  /// The firmware version, from the feature report (same ID): `[03, major, minor, patch]`.
+  public static func version(_ bytes: [UInt8]?) -> [Int]? {
+    guard let bytes, bytes.count == 4, bytes[0] == reportID else { return nil }
+    return bytes.dropFirst().map(Int.init)
+  }
+
+  /// Whether a firmware suits an app of version `app` ("X.Y.Z"): same major and minor.
+  /// A patch difference is fine.
+  public static func isCompatible(firmware: [Int], app: String) -> Bool {
+    Array(firmware.prefix(2)) == app.split(separator: ".").prefix(2).map { Int($0) ?? -1 }
+  }
+
   public init(
     mode: NessoMode, pressed: Bool, zoom: Int = 0, dx: Int = 0, dy: Int = 0, battery: Int? = nil,
     swipe: Int = 0
@@ -127,6 +139,9 @@ public final class NessoMonitor {
   public var flipScreen = false { didSet { sendSettings() } }
   public private(set) var connected = false
   public private(set) var battery: Int?
+  /// The connected Nesso's firmware version [major, minor, patch]; nil while unknown, and for
+  /// firmware older than the version report.
+  public private(set) var firmwareVersion: [Int]?
   public private(set) var mode = NessoMode.laser
   public var pointerMode: PointerEffect { tracker.effect }
 
@@ -138,6 +153,7 @@ public final class NessoMonitor {
   ])
   @ObservationIgnored private var tracker = NessoTracker()
   @ObservationIgnored private var active: HIDInterface?
+  @ObservationIgnored private var versionTries = 0
 
   public init() {}
 
@@ -150,6 +166,7 @@ public final class NessoMonitor {
     link.onDetach = { [unowned self] _ in refresh() }
     link.onReport = { [unowned self] iface, bytes in
       guard iface === active, let report = NessoReport(bytes) else { return }
+      if firmwareVersion == nil && versionTries < 2 { readVersion() }  // the link is up now
       let (pointer, buttons) = tracker.report(report)
       if let level = report.battery, level != battery { battery = level }
       if tracker.mode != mode { mode = tracker.mode }
@@ -173,7 +190,16 @@ public final class NessoMonitor {
     active = chosen
     connected = active != nil
     battery = nil
+    firmwareVersion = nil
+    versionTries = 0
+    readVersion()
     sendSettings()
+  }
+
+  private func readVersion() {
+    guard let active else { return }
+    versionTries += 1
+    firmwareVersion = NessoReport.version(active.getReport(NessoReport.reportID, size: 3))
   }
 
   private func sendSettings() {

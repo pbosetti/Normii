@@ -16,7 +16,10 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
+      # With the tags: the firmware's version is the latest vX.Y.Z tag (version.py).
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
 
       - uses: actions/setup-python@v7
         with:

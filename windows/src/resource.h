@@ -43,6 +43,7 @@
 #define IDC_AUTOSTART 1061
 #define IDC_QUIT 1062
 #define IDC_FLIP 1063
+#define IDC_VERSION 1064
 
 #define IDM_OPEN 2000
 #define IDM_QUIT 2001

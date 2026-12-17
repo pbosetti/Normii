@@ -1,6 +1,7 @@
 #include "nesso.h"
 
 #include <algorithm>
+#include <charconv>
 #include <cmath>
 
 namespace Normii {
@@ -8,6 +9,24 @@ namespace Normii {
 std::array<uint8_t, 5> NessoReport::settings(int standby_minutes, bool flip) {
   return {report_id, static_cast<uint8_t>(std::clamp(standby_minutes, 0, 255)),
           static_cast<uint8_t>(flip ? 1 : 0), 0, 0};
+}
+
+std::optional<std::array<int, 3>>
+NessoReport::version(std::span<const uint8_t> bytes) {
+  if (bytes.size() != 4 || bytes[0] != report_id)
+    return std::nullopt;
+  return std::array<int, 3>{bytes[1], bytes[2], bytes[3]};
+}
+
+bool NessoReport::compatible(const std::array<int, 3> &firmware,
+                             std::string_view app) {
+  int major = -1, minor = -1;
+  auto end = app.data() + app.size();
+  auto r = std::from_chars(app.data(), end, major);
+  if (r.ec != std::errc{} || r.ptr == end || *r.ptr != '.')
+    return false;
+  std::from_chars(r.ptr + 1, end, minor);
+  return firmware[0] == major && firmware[1] == minor;
 }
 
 std::optional<NessoReport> NessoReport::parse(std::span<const uint8_t> bytes) {

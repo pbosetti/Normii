@@ -70,6 +70,8 @@ const wchar_t *mode_name(NessoMode mode) {
 Panel::~Panel() {
   if (_bold)
     DeleteObject(_bold);
+  if (_italic)
+    DeleteObject(_italic);
 }
 
 bool Panel::create(HINSTANCE instance, HWND owner) {
@@ -106,6 +108,7 @@ void Panel::init_controls() {
                         reinterpret_cast<LPARAM>(label.c_str()));
   }
   _learner = std::make_unique<ShortcutLearner>(_hwnd, WM_PANEL_LEARNED);
+  set_text(IDC_VERSION, to_wide(App::version).c_str());
   update_fonts();
 }
 
@@ -123,6 +126,14 @@ void Panel::update_fonts() {
   if (_bold)
     DeleteObject(_bold);
   _bold = bold;
+  lf.lfWeight = FW_NORMAL;
+  lf.lfItalic = TRUE;
+  HFONT italic = CreateFontIndirectW(&lf);
+  SendDlgItemMessageW(_hwnd, IDC_VERSION, WM_SETFONT,
+                      reinterpret_cast<WPARAM>(italic), TRUE);
+  if (_italic)
+    DeleteObject(_italic);
+  _italic = italic;
 }
 
 // MARK: - Showing
@@ -261,9 +272,18 @@ void Panel::refresh_status() {
   fill_devices();
   bool connected = _app.connected();
   bool any_listed = !_app.input().devices().empty();
-  set_text(IDC_NESSO_STATUS, connected    ? L"● Connected"
-                             : any_listed ? L"● Off or out of range"
-                                          : L"● Pair it in Bluetooth & devices");
+  const auto &firmware_version = _app.firmware_version();
+  std::wstring fw = firmware_version
+                        ? std::format(L"{}.{}.{}", (*firmware_version)[0],
+                                      (*firmware_version)[1],
+                                      (*firmware_version)[2])
+                        : L"";
+  set_text(IDC_NESSO_STATUS,
+           connected    ? (fw.empty() ? std::wstring(L"● Connected")
+                                      : L"● Connected, firmware " + fw)
+                                  .c_str()
+           : any_listed ? L"● Off or out of range"
+                        : L"● Pair it in Bluetooth & devices");
   InvalidateRect(GetDlgItem(_hwnd, IDC_NESSO_STATUS), nullptr, TRUE);
   set_text(IDC_MODE, connected ? mode_name(_app.mode()) : L"—");
 
@@ -285,10 +305,22 @@ void Panel::refresh_status() {
   EnableWindow(GetDlgItem(_hwnd, IDC_FW_INSTALL),
                available && !firmware.is_running());
   set_text(IDC_FW_INSTALL, firmware.is_running() ? L"Installing…" : L"Install…");
+  // Major and minor must match the app's; a patch difference is fine.
+  std::wstring app_version = to_wide(App::version);
+  std::wstring mismatch =
+      !connected || firmware.is_running() || !firmware.status().empty() ? L""
+      : !firmware_version
+          ? L"⚠ The Nesso's firmware is older than this Normii (" + app_version +
+                L"): click Install… to update it."
+      : !NessoReport::compatible(*firmware_version, App::version)
+          ? L"⚠ The Nesso runs firmware " + fw + L", but this Normii is " +
+                app_version + L": click Install… for the matching firmware."
+          : L"";
   set_text(IDC_FW_STATUS,
-           available ? firmware.status().c_str()
-                     : L"Not bundled: build with arduino-cli and espflash on "
-                       L"PATH.");
+           !available         ? L"Not bundled: build with arduino-cli and espflash "
+                                L"on PATH."
+           : !mismatch.empty() ? mismatch.c_str()
+                               : firmware.status().c_str());
 }
 
 void Panel::refresh_settings() {

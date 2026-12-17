@@ -1,7 +1,21 @@
 cmake_minimum_required(VERSION 3.24)
 project(Normii LANGUAGES CXX)
 
-set(NORMII_VERSION "0.0.0" CACHE STRING "Version stamped into Normii.exe")
+# Normii's version: the latest vX.Y.Z git tag, 0.0.1 without one (as ../version.py). CI passes
+# the release tag as -DNORMII_VERSION.
+# shortcut: read at configure time, so a new tag needs a reconfigure (CI configures fresh).
+if(NOT NORMII_VERSION OR NORMII_VERSION STREQUAL "0.0.0")
+  execute_process(
+    COMMAND git describe --tags --abbrev=0 --match "v[0-9]*.[0-9]*.[0-9]*"
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+    OUTPUT_VARIABLE _tag OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
+  if(_tag MATCHES "^v([0-9]+[.][0-9]+[.][0-9]+)$")
+    set(NORMII_VERSION ${CMAKE_MATCH_1})
+  else()
+    set(NORMII_VERSION 0.0.1)
+  endif()
+endif()
+message(STATUS "Normii version ${NORMII_VERSION}")
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -52,8 +66,9 @@ if(WIN32)
     src/firmware.cpp src/overlay.cpp src/shortcuts.cpp src/capture.cpp
     src/normii.rc)
   target_include_directories(Normii PRIVATE src)
+  target_compile_definitions(Normii PRIVATE "NORMII_VERSION_STR=\"${NORMII_VERSION}\"")
   set_source_files_properties(src/normii.rc PROPERTIES COMPILE_DEFINITIONS
-    "NORMII_VERSION_COMMA=${_ver_comma},0;NORMII_VERSION_STR=\"${NORMII_VERSION}\"")
+    "NORMII_VERSION_COMMA=${_ver_comma},0")
   target_link_options(Normii PRIVATE /MANIFEST:NO)
   target_link_libraries(Normii PRIVATE core user32 gdi32 shell32 comctl32
     d3d11 dxgi hid setupapi dwmapi shcore advapi32 ole32)
@@ -67,11 +82,17 @@ if(WIN32)
     file(GLOB _sketch_files CONFIGURE_DEPENDS
       ${_sketch}/*.ino ${_sketch}/*.cpp ${_sketch}/*.h)
     set(_fw_out ${CMAKE_CURRENT_BINARY_DIR}/nesso)
+    list(GET _ver_parts 0 _major)
+    list(GET _ver_parts 1 _minor)
+    list(GET _ver_parts 2 _patch)
+    set(_fw_version_flags "-DNORMII_VERSION_MAJOR=${_major} -DNORMII_VERSION_MINOR=${_minor} -DNORMII_VERSION_PATCH=${_patch}")
     add_custom_command(
       OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/nesso.bin
              ${CMAKE_CURRENT_BINARY_DIR}/espflash.exe
       COMMAND ${ARDUINO_CLI} compile --fqbn esp32:esp32:arduino_nesso_n1
-              --export-binaries --output-dir ${_fw_out} ${_sketch}
+              --export-binaries --output-dir ${_fw_out}
+              --build-property "compiler.cpp.extra_flags=${_fw_version_flags}"
+              ${_sketch}
       COMMAND ${CMAKE_COMMAND} -E copy ${_fw_out}/NessoFirmware.ino.merged.bin
               ${CMAKE_CURRENT_BINARY_DIR}/nesso.bin
       COMMAND ${CMAKE_COMMAND} -E copy ${ESPFLASH}

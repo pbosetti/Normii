@@ -3,6 +3,9 @@ import SwiftUI
 
 struct StatusPanel: View {
   let model: AppModel
+  /// This build's version, from the latest vX.Y.Z git tag (build.sh, CI).
+  private let version =
+    Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.0.1"
 
   var body: some View {
     @Bindable var settings = model.settings
@@ -11,6 +14,7 @@ struct StatusPanel: View {
     VStack(alignment: .leading, spacing: 12) {
       HStack {
         Text("Normii").font(.headline)
+        Text(version).italic().foregroundStyle(.secondary)
         Spacer()
         Picker("Controller", selection: $settings.controller) {
           Text("Norwii").tag(Controller.norwii)
@@ -141,6 +145,9 @@ struct StatusPanel: View {
     }
     HStack {
       Text("Firmware").frame(width: 70, alignment: .leading)
+      if let v = nesso.firmwareVersion, nesso.connected {
+        Text(v.map(String.init).joined(separator: ".")).foregroundStyle(.secondary)
+      }
       if model.firmware.isRunning { ProgressView().controlSize(.small) }
       Spacer()
       Button("Install…") { model.firmware.install() }
@@ -254,10 +261,28 @@ struct StatusPanel: View {
           Permissions.openSettings(.screenRecording)
         }
       }
+      if model.usesNesso, model.nesso.connected, let text = firmwareMismatch {
+        Warning(
+          text: text, button: "Install…",
+          action: model.firmware.isAvailable && !model.firmware.isRunning
+            ? { model.firmware.install() } : nil)
+      }
       if model.originalAppRunning, !model.usesNesso {
         Warning(text: "Quit Norwii Presenter: it competes for the dongle.", action: nil)
       }
     }
+  }
+}
+
+extension StatusPanel {
+  /// Major and minor must match; nil when they do.
+  fileprivate var firmwareMismatch: String? {
+    guard let firmware = model.nesso.firmwareVersion else {
+      return "The Nesso's firmware is older than this Normii (\(version)): install the update."
+    }
+    if NessoReport.isCompatible(firmware: firmware, app: version) { return nil }
+    let v = firmware.map(String.init).joined(separator: ".")
+    return "The Nesso runs firmware \(v), but this Normii is \(version): install the matching firmware."
   }
 }
 
@@ -277,6 +302,7 @@ private struct StatusRow: View {
 
 private struct Warning: View {
   let text: String
+  var button = "Open…"
   let action: (() -> Void)?
 
   var body: some View {
@@ -285,7 +311,7 @@ private struct Warning: View {
       Text(text).font(.callout).fixedSize(horizontal: false, vertical: true)
       Spacer(minLength: 4)
       if let action {
-        Button("Open…", action: action).controlSize(.small)
+        Button(button, action: action).controlSize(.small)
       }
     }
   }

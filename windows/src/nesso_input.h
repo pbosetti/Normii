@@ -36,6 +36,9 @@ public:
   /// Writes an output report (report ID first) to the device at `id`.
   /// Blocks until the Nesso acknowledges it; returns false on failure.
   static bool send(const std::wstring &id, std::span<const uint8_t> report);
+  /// Reads feature report `report_id` from the device at `id`, report ID first;
+  /// empty on failure.
+  static std::vector<uint8_t> get_feature(const std::wstring &id, uint8_t report_id);
 
   const std::vector<Device> &devices() const { return _devices; }
   const Device *find(const std::wstring &id) const;

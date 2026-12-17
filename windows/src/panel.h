@@ -56,6 +56,7 @@ private:
   int _learning = 0; // IDC_UP_SET / IDC_DOWN_SET while learning
   HWND _hwnd = nullptr;
   HFONT _bold = nullptr;
+  HFONT _italic = nullptr;
   ULONGLONG _hidden_at = 0;
   bool _filling = false; // suppress CBN_SELCHANGE while filling combos
   std::vector<std::wstring> _device_ids; // per IDC_DEVICE item

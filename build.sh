@@ -19,6 +19,7 @@ if command -v espflash >/dev/null; then
   elif command -v arduino-cli >/dev/null; then
     echo "Nesso firmware: stock core, no light sleep (install PlatformIO for the low-power build)"
     arduino-cli compile --fqbn esp32:esp32:arduino_nesso_n1 --export-binaries \
+      --build-property "compiler.cpp.extra_flags=$(python3 version.py --defines)" \
       --output-dir build/nesso NessoFirmware
     cp build/nesso/*.merged.bin Normii/Firmware/nesso.bin
   fi
@@ -30,8 +31,9 @@ else
   echo "Nesso firmware not bundled: needs espflash, and PlatformIO or arduino-cli"
 fi
 
+# The version is the latest vX.Y.Z git tag (version.py); an argument can still override it.
 xcodebuild -project Normii.xcodeproj -scheme Normii -configuration Release \
-  -derivedDataPath build build "$@"
+  -derivedDataPath build build MARKETING_VERSION="$(python3 version.py)" "$@"
 swift build --package-path NorwiiKit -c release
 
 echo "App:   build/Products/Release/Normii.app"

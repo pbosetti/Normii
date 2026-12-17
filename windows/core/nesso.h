@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <optional>
 #include <span>
+#include <string_view>
 #include <vector>
 
 namespace Normii {
@@ -54,6 +55,12 @@ struct NessoReport {
   /// The settings output report (same ID): [03, standby minutes (0 never),
   /// flags (bit 0: flip screen), 0, 0]. Minutes are clamped to 0..255.
   static std::array<uint8_t, 5> settings(int standby_minutes, bool flip = false);
+  /// The firmware version, from the feature report (same ID): [03, major,
+  /// minor, patch]. nullopt unless exactly that.
+  static std::optional<std::array<int, 3>> version(std::span<const uint8_t> bytes);
+  /// Whether a firmware suits an app of version `app` ("X.Y.Z"): same major
+  /// and minor. A patch difference is fine.
+  static bool compatible(const std::array<int, 3> &firmware, std::string_view app);
   bool operator==(const NessoReport &) const = default;
 };
 

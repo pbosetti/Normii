@@ -63,6 +63,13 @@ public:
   std::wstring device_name() const;
   NessoMode mode() const { return _tracker.mode(); }
   std::optional<int> battery() const { return _battery; }
+  /// The active Nesso's firmware version; nullopt while unknown, and for
+  /// firmware older than the version report.
+  const std::optional<std::array<int, 3>> &firmware_version() const {
+    return _firmware_version;
+  }
+  /// This build's version, "X.Y.Z" (the latest vX.Y.Z git tag).
+  static constexpr const char *version = NORMII_VERSION_STR;
   Point position() const { return _position; }
   const std::vector<Screen> &screens() const { return _screens; }
 
@@ -86,6 +93,7 @@ private:
                  std::span<const uint8_t> bytes);
   void update_active();
   void send_nesso_settings();
+  void read_firmware_version();
   void handle_pointer(const PointerUpdate &update);
   void handle_swipe(const SwipeEvent &swipe);
   void release_shortcuts();
@@ -107,6 +115,8 @@ private:
   NessoTracker _tracker;
   std::wstring _active_id;
   std::optional<int> _battery;
+  std::optional<std::array<int, 3>> _firmware_version;
+  int _version_tries = 0;
   Point _position;
   std::optional<PointerEffect> _shown;
   std::vector<Screen> _screens;

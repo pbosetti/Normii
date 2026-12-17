@@ -55,6 +55,15 @@ static void report_decodes() {
   CHECK((NessoReport::settings(20) == std::array<uint8_t, 5>{3, 20, 0, 0, 0}));
   CHECK(NessoReport::settings(0)[1] == 0 && NessoReport::settings(300)[1] == 255);
   CHECK((NessoReport::settings(10, true) == std::array<uint8_t, 5>{3, 10, 1, 0, 0}));
+  CHECK((NessoReport::version(std::array<uint8_t, 4>{3, 0, 6, 1}) ==
+         std::array<int, 3>{0, 6, 1}));
+  CHECK(!NessoReport::version(std::array<uint8_t, 3>{3, 0, 6}));
+  CHECK(!NessoReport::version(std::array<uint8_t, 4>{2, 0, 6, 1}));
+  CHECK(NessoReport::compatible({0, 6, 9}, "0.6.1"));
+  CHECK(!NessoReport::compatible({0, 5, 1}, "0.6.1"));
+  CHECK(!NessoReport::compatible({1, 6, 1}, "0.6.1"));
+  CHECK(!NessoReport::compatible({0, 6, 1}, "garbage"));
+  CHECK(!NessoReport::compatible({0, 0, 1}, "0"));
 }
 
 static void hold_presses_moves_releases() {

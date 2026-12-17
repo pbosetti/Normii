@@ -114,6 +114,15 @@ tag sets the app version. CI signs with the same Apple Development certificate a
 keeps Normii's permissions across releases. It is not notarized: the first launch of a
 downloaded copy needs **Open Anyway** in System Settings → Privacy & Security.
 
+**Versions.** The version is the latest `vX.Y.Z` git tag (0.0.1 without one), read by
+[`version.py`](version.py): `build.sh` stamps it into the app, the PlatformIO and arduino-cli
+builds into the firmware, and the Windows CMake build into `Normii.exe`. The panel shows the
+app's version next to its name, and the Nesso shows its own, small, above the text rows.
+When the connected Nesso's major or minor version differs from the app's, or its firmware is
+too old to report one, the panel warns and offers **Install…**; a patch difference is fine.
+The Nesso reports its version in a feature report, so a firmware without it needs the Nesso
+paired again after the update (an install from the panel erases the pairing anyway).
+
 CI reads the certificate from two repository secrets. To set them (again after renewing
 the certificate, which expires yearly):
 

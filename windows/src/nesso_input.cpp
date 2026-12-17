@@ -76,6 +76,32 @@ bool NessoInput::send(const std::wstring &id,
   return ok;
 }
 
+std::vector<uint8_t> NessoInput::get_feature(const std::wstring &id,
+                                             uint8_t report_id) {
+  HANDLE file = CreateFileW(id.c_str(), GENERIC_READ | GENERIC_WRITE,
+                            FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr,
+                            OPEN_EXISTING, 0, nullptr);
+  if (file == INVALID_HANDLE_VALUE)
+    return {};
+  // HidD_GetFeature wants the collection's feature report size, ID first.
+  std::vector<uint8_t> buffer;
+  PHIDP_PREPARSED_DATA data = nullptr;
+  if (HidD_GetPreparsedData(file, &data)) {
+    HIDP_CAPS caps{};
+    if (HidP_GetCaps(data, &caps) == HIDP_STATUS_SUCCESS &&
+        caps.FeatureReportByteLength > 0) {
+      buffer.assign(caps.FeatureReportByteLength, 0);
+      buffer[0] = report_id;
+      if (!HidD_GetFeature(file, buffer.data(),
+                           static_cast<ULONG>(buffer.size())))
+        buffer.clear();
+    }
+    HidD_FreePreparsedData(data);
+  }
+  CloseHandle(file);
+  return buffer;
+}
+
 bool NessoInput::start(HWND hwnd) {
   RAWINPUTDEVICE rid{};
   rid.usUsagePage = NessoReport::usage_page;

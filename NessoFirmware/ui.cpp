@@ -7,6 +7,7 @@
 
 #include "icons.h"
 #include "splash.h"
+#include "version.h"
 
 namespace Ui {
 namespace {
@@ -122,6 +123,12 @@ void draw_all(const Status &s) {
   d.pushImage(l.icon_x, l.icon_y, kIconSize, kIconSize,
               reinterpret_cast<const lgfx::rgb565_t *>(mode_icon(s.mode)));
   draw_battery(s.battery);
+  // Small, just above the text rows.
+  d.setFont(&fonts::Font0);
+  d.setTextColor(TFT_DARKGREY, TFT_BLACK);
+  d.setTextDatum(top_left);
+  d.drawString("v" NORMII_VERSION_STRING, l.text_x, l.text_y - 12);
+  d.setFont(&fonts::Font2);
   for (auto &r : g_rows_drawn) r[0] = 1;  // fillScreen erased them: no text matches
   draw_info(s);
 }

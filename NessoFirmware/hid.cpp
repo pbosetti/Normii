@@ -11,6 +11,8 @@
 #include <cstring>
 #include <mutex>
 
+#include "version.h"
+
 namespace Hid {
 namespace {
 
@@ -35,10 +37,12 @@ const uint8_t kReportMap[] = {
   0x05, 0x01, 0x09, 0x30, 0x09, 0x31, 0x09, 0x38,
   0x15, 0x81, 0x25, 0x7F, 0x75, 0x08, 0x95, 0x03, 0x81, 0x06,
   0xC0, 0xC0,
-  // Report 3: vendor 0xFF4E, 8 bytes input (state), 4 bytes output (settings from the Mac)
+  // Report 3: vendor 0xFF4E, 8 bytes input (state), 4 bytes output (settings from the Mac),
+  // 3 bytes feature (firmware version: major, minor, patch; read by the apps)
   0x06, 0x4E, 0xFF, 0x09, 0x01, 0xA1, 0x01, 0x85, kReportVendor,
   0x09, 0x01, 0x15, 0x00, 0x26, 0xFF, 0x00, 0x75, 0x08, 0x95, 0x08, 0x81, 0x02,
   0x09, 0x02, 0x95, 0x04, 0x91, 0x02,
+  0x09, 0x03, 0x95, 0x03, 0xB1, 0x02,
   0xC0,
 };
 // clang-format on
@@ -156,6 +160,8 @@ void begin() {
   g_mouse = g_hid->getInputReport(kReportMouse);
   g_vendor = g_hid->getInputReport(kReportVendor);
   g_hid->getOutputReport(kReportVendor)->setCallbacks(&g_settings_callbacks);
+  const uint8_t version[] = {NORMII_VERSION_MAJOR, NORMII_VERSION_MINOR, NORMII_VERSION_PATCH};
+  g_hid->getFeatureReport(kReportVendor)->setValue(version, sizeof version);
   g_hid->setBatteryLevel(100);
 
   NimBLEAdvertising *adv = NimBLEDevice::getAdvertising();
