@@ -24,8 +24,19 @@ jobs:
           name: firmware
           path: Normii/Firmware
 
-      - name: Install espflash
-        run: brew install espflash
+      # The app is universal, so espflash must be too; Homebrew's is arm64 only.
+      - name: Fetch espflash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          dir="$RUNNER_TEMP/espflash"
+          for arch in aarch64 x86_64; do
+            gh release download v4.7.0 --repo esp-rs/espflash --pattern "espflash-$arch-apple-darwin.zip" --dir "$dir"
+            unzip -q "$dir/espflash-$arch-apple-darwin.zip" -d "$dir/$arch"
+          done
+          lipo -create "$dir/aarch64/espflash" "$dir/x86_64/espflash" -output "$dir/espflash"
+          chmod +x "$dir/espflash"
+          echo "$dir" >> "$GITHUB_PATH"
 
       # The Apple Development identity the project signs with, in a throwaway keychain.
       # Same certificate as local builds, so macOS keeps Normii's permissions across releases.
@@ -60,6 +71,9 @@ jobs:
           # Products land in build/Products or build/Build/Products depending on Xcode.
           app=$(find build -maxdepth 4 -path '*/Release/Normii.app' -type d | head -1)
           test -f "$app/Contents/Resources/nesso.bin"  # a release must carry the firmware
+          for arch in arm64 x86_64; do  # espflash must also run on Intel Macs
+            lipo "$app/Contents/Resources/espflash" -verify_arch "$arch"
+          done
           mkdir dmg
           cp -R "$app" dmg/
           ln -s /Applications dmg/Applications
