@@ -63,6 +63,8 @@ jobs:
           mkdir dmg
           cp -R "$app" dmg/
           ln -s /Applications dmg/Applications
+          cp LICENSE dmg/LICENSE.txt
+          cp THIRD_PARTY_LICENSES dmg/THIRD_PARTY_LICENSES.txt
           hdiutil create -volname Normii -srcfolder dmg -format UDZO "Normii-$GITHUB_REF_NAME.dmg"
 
       - uses: actions/upload-artifact@v7
@@ -115,6 +117,8 @@ jobs:
           # Staged under dist/: the checkout already has a Normii/ (the Xcode project).
           New-Item -ItemType Directory dist/Normii | Out-Null
           Copy-Item windows/build/Normii.exe, espflash/espflash.exe, firmware/nesso.bin dist/Normii/
+          Copy-Item LICENSE dist/Normii/LICENSE.txt
+          Copy-Item THIRD_PARTY_LICENSES dist/Normii/THIRD_PARTY_LICENSES.txt
           Compress-Archive -Path dist/Normii -DestinationPath "Normii-$env:GITHUB_REF_NAME-windows.zip"
 
       - uses: actions/upload-artifact@v7

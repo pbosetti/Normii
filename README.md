@@ -187,3 +187,9 @@ Each press starts with the header `t,dx,dy,x,y,wheel,pan`:
 - `x`/`y` are the counts accumulated since the press.
 
 A release prints an empty line. With `-t`/`--tidy`, each sample is written as one `time,variable,value` row per variable instead. The clicker fuses its sensors on board, so only relative motion is available at 125 Hz, with no raw gyro or accelerometer data. Quit Normii first, because it holds the mouse interface exclusively.
+
+## License
+
+Normii is released under the [MIT License](LICENSE). The downloads also contain third-party
+software under its own licenses: see [THIRD_PARTY_LICENSES](THIRD_PARTY_LICENSES). Update that file
+when you change the version of a bundled component.
